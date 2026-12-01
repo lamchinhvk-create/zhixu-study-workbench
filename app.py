@@ -14,6 +14,7 @@ import re
 import shutil
 import tempfile
 from contextlib import asynccontextmanager
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -817,11 +818,20 @@ def _cloud_materialize(document_id: str, ext: str) -> Path:
 
 
 def _scoped_preview_document(conversation_id: str, document_id: str) -> tuple[dict, Path]:
-    conversation = _conversation(conversation_id)
-    zone_id = conversation["zone_id"]
-    allowed_ids = tree.scope_document_ids(zone_id, conversation["node_id"])
-    row = db.q1("SELECT * FROM documents WHERE id = ? AND zone_id = ?", (document_id, zone_id))
-    if row and row["ext"] in rag.PAGE_PREVIEW_EXTS and (allowed_ids is None or document_id in allowed_ids):
+    row = db.q1(
+        "WITH RECURSIVE target AS (SELECT zone_id, node_id FROM conversations WHERE id = ?),"
+        " scope(id) AS ("
+        " SELECT n.id FROM knowledge_nodes n JOIN target t ON n.id = t.node_id AND n.zone_id = t.zone_id"
+        " UNION SELECT n.id FROM knowledge_nodes n JOIN scope s ON n.parent_id = s.id"
+        " JOIN target t ON n.zone_id = t.zone_id"
+        ") SELECT d.* FROM target t LEFT JOIN documents d"
+        " ON d.id = ? AND d.zone_id = t.zone_id"
+        " AND (t.node_id IS NULL OR d.node_id IN (SELECT id FROM scope))",
+        (conversation_id, document_id),
+    )
+    if row is None:
+        raise llm.AppError("conversation_not_found", "会话不存在。")
+    if row["id"] and row["ext"] in rag.PAGE_PREVIEW_EXTS:
         path = config.upload_dir() / f"{row['id']}{row['ext']}"
         if config.CLOUD or path.is_file():
             return dict(row), path
@@ -848,16 +858,34 @@ def download_source_document(conversation_id: str, document_id: str):
     return FileResponse(path, filename=document["filename"])
 
 
+# The caller checks conversation and document access before consulting either cache.
+# The owner and immutable content digest keep cached bytes scoped to the original upload.
+@lru_cache(maxsize=3)
+def _cloud_pdf_bytes(owner: str, document_id: str, digest: str) -> bytes:
+    return cloud_files.read(f"uploads/{document_id}.pdf")
+
+
+@lru_cache(maxsize=12)
+def _cloud_pdf_preview(owner: str, document_id: str, digest: str, page_number: int) -> bytes:
+    return rag.pdf_page_preview(_cloud_pdf_bytes(owner, document_id, digest), page_number)
+
+
 @app.get("/api/conversations/{conversation_id}/documents/{document_id}/pages/{page_number}/preview")
 def preview_source_page(conversation_id: str, document_id: str, page_number: int):
     document, path = _scoped_preview_page(conversation_id, document_id, page_number)
     if document["ext"] == ".pptx":
         image = officedoc.pptx_slide_preview(path, page_number)
     else:
-        if config.CLOUD:
-            path = _cloud_materialize(document_id, document["ext"])
         try:
-            image = rag.pdf_page_preview(path, page_number)
+            owner = cloud_db.current_account() if config.CLOUD and not public_demo.active.get() else None
+            if owner and document["sha256"]:
+                image = _cloud_pdf_preview(owner, document_id, document["sha256"], page_number)
+            else:
+                if config.CLOUD:
+                    path = _cloud_materialize(document_id, document["ext"])
+                image = rag.pdf_page_preview(path, page_number)
+        except FileNotFoundError as exc:
+            raise llm.AppError("document_not_found", "云端原件不存在。") from exc
         except (OSError, RuntimeError) as exc:
             raise llm.AppError("page_preview_unavailable", "无法预览 PDF。请打开原文件查看。") from exc
     return Response(image, media_type="image/png")
@@ -1179,27 +1207,43 @@ def _enrich_mindmap_sources(payload: dict) -> dict:
     nodes = payload.get("nodes") if isinstance(payload, dict) else None
     if not isinstance(nodes, list):
         return payload
+    first_ids: list[str] = []
     for node in nodes:
         if not isinstance(node, dict):
             continue
         chunk_ids = node.get("source_chunk_ids") or []
         if not isinstance(chunk_ids, list) or not chunk_ids:
             continue
-        row = db.q1(
-            "SELECT c.text, c.page, c.heading_path, d.filename FROM chunk_sources c "
-            "LEFT JOIN documents d ON d.id = c.document_id WHERE c.id = ?",
-            (chunk_ids[0],),
-        )
+        chunk_id = chunk_ids[0]
+        if chunk_id not in first_ids:
+            first_ids.append(chunk_id)
+    if not first_ids:
+        return payload
+    placeholders = ",".join("?" for _ in first_ids)
+    rows = db.q(
+        "SELECT c.id, c.text, c.page, c.heading_path, d.filename FROM chunk_sources c "
+        f"LEFT JOIN documents d ON d.id = c.document_id WHERE c.id IN ({placeholders})",
+        tuple(first_ids),
+    )
+    by_id = {row["id"]: row for row in rows}
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        chunk_ids = node.get("source_chunk_ids") or []
+        if not isinstance(chunk_ids, list) or not chunk_ids:
+            continue
+        row = by_id.get(chunk_ids[0])
         if row:
             node["source_snippet"] = rag.snippet(row["text"], 120)
             node["source_filename"] = row["filename"] or ""
             node["source_page"] = row["page"]
-            node["source_heading_path"] = row["heading_path"]
+            heading = row["heading_path"]
+            node["source_heading_path"] = heading
     return payload
 
 
 @app.post("/api/mindmaps")
-def create_mindmap(payload: dict | None = Body(default=None)):
+def create_mindmap(payload: dict | None = Body(default=None), include_sources: bool = True):
     data = _body(payload)
     zone_id = data.get("zone_id")
     document_ids = data.get("document_ids")
@@ -1214,7 +1258,7 @@ def create_mindmap(payload: dict | None = Body(default=None)):
     if mode not in {"structure", "concept"}:
         raise llm.AppError("invalid_request", "导图模式只能是 structure 或 concept。")
     result = mindmap.generate(zone_id, [str(x) for x in document_ids], title.strip()[:80], mode)
-    return _enrich_mindmap_sources(result)
+    return _enrich_mindmap_sources(result) if include_sources else result
 
 
 @app.get("/api/mindmaps")
@@ -1223,8 +1267,9 @@ def list_mindmaps(zone_id: str = ""):
 
 
 @app.get("/api/mindmaps/{mindmap_id}")
-def get_mindmap(mindmap_id: str):
-    return _enrich_mindmap_sources(mindmap.get_map(mindmap_id))
+def get_mindmap(mindmap_id: str, include_sources: bool = True):
+    result = mindmap.get_map(mindmap_id)
+    return _enrich_mindmap_sources(result) if include_sources else result
 
 
 @app.put("/api/mindmaps/{mindmap_id}")
@@ -1243,8 +1288,9 @@ def save_mindmap(mindmap_id: str, payload: dict | None = Body(default=None)):
 
 
 @app.post("/api/mindmaps/{mindmap_id}/regenerate")
-def regenerate_mindmap(mindmap_id: str):
-    return _enrich_mindmap_sources(mindmap.regenerate(mindmap_id))
+def regenerate_mindmap(mindmap_id: str, include_sources: bool = True):
+    result = mindmap.regenerate(mindmap_id)
+    return _enrich_mindmap_sources(result) if include_sources else result
 
 
 @app.post("/api/mindmaps/export/pdf")

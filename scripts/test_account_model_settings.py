@@ -62,6 +62,37 @@ class AccountModelSettings(unittest.TestCase):
     def save(self, **fields):
         return self.client.put("/api/settings", json=fields)
 
+
+    def test_official_provider_presets_use_the_existing_account_model_flow(self):
+        expected = {
+            "https://api.openai.com/v1",
+            "https://api.anthropic.com/v1",
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+            "https://api.deepseek.com",
+        }
+        presets = self.client.get("/api/settings").json()["model_providers"]
+        self.assertEqual({preset["base_url"] for preset in presets}, expected)
+        self.assertTrue(all(preset["name"] for preset in presets))
+
+        client = httpx.Client
+        for endpoint in expected:
+            with self.subTest(endpoint=endpoint):
+                self.assertEqual(self.save(base_url=endpoint, model="provider-model", api_key=SECRET).status_code, 200)
+                meta = self.client.get("/api/settings").json()
+                self.assertEqual(meta["base_url"], endpoint)
+                self.assertNotIn(SECRET, json.dumps(meta))
+
+                def provider(request):
+                    self.assertEqual(str(request.url), endpoint + "/chat/completions")
+                    self.assertEqual(request.headers["authorization"], "Bearer " + SECRET)
+                    self.assertEqual(json.loads(request.content)["model"], "provider-model")
+                    return httpx.Response(200, json={"choices": [{"message": {"content": "pong"}}]})
+
+                with patch.object(httpx, "Client", side_effect=lambda **kw: client(
+                        transport=httpx.MockTransport(provider), **kw)):
+                    self.assertTrue(self.client.post("/api/settings/test").json()["ok"])
+
     def test_personal_config_stays_with_its_owner_and_endpoint(self):
         self.assertEqual(self.save(**DETAILS, api_key=SECRET).status_code, 200)
         meta = self.client.get("/api/settings").json()

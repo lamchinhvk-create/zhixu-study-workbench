@@ -339,10 +339,10 @@ def _ocr_pdf_page(page) -> str:
         return _ocr_image_file(path)
 
 
-def pdf_page_preview(path: Path, page_number: int) -> bytes:
+def pdf_page_preview(source: Path | bytes, page_number: int) -> bytes:
     import pypdfium2
 
-    with PDF_LOCK, pypdfium2.PdfDocument(path) as document:
+    with PDF_LOCK, pypdfium2.PdfDocument(source) as document:
         if not 1 <= page_number <= len(document):
             raise llm.AppError("page_not_found", "原文件中没有这页。")
         page = document[page_number - 1]

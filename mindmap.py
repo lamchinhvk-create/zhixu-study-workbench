@@ -313,8 +313,10 @@ def _require_zone(zone_id: str):
     return row
 
 
-def _require_map(mindmap_id: str):
-    row = db.q1("SELECT * FROM mindmaps WHERE id = ?", (mindmap_id,))
+def _require_map(mindmap_id: str, connection=None):
+    sql = "SELECT * FROM mindmaps WHERE id = ?"
+    params = (mindmap_id,)
+    row = connection.execute(sql, params).fetchone() if connection is not None else db.q1(sql, params)
     if row is None:
         raise AppError("invalid_request", "导图不存在。")
     return row
@@ -384,13 +386,14 @@ def _insert_nodes(mindmap_id: str, nodes: list[dict], updated_at: str) -> None:
     )
 
 
-def _node_rows(mindmap_id: str):
-    return db.q(
+def _node_rows(mindmap_id: str, connection=None):
+    sql = (
         "SELECT rowid AS _rowid, id, mindmap_id, node_key, parent_key, title, note,"
         " source_document_id, source_chunk_ids, origin, unverified, shape, pos_x, pos_y, updated_at"
-        " FROM mindmap_nodes WHERE mindmap_id = ? ORDER BY rowid",
-        (mindmap_id,),
+        " FROM mindmap_nodes WHERE mindmap_id = ? ORDER BY rowid"
     )
+    params = (mindmap_id,)
+    return connection.execute(sql, params).fetchall() if connection is not None else db.q(sql, params)
 
 
 def _row_to_node(row) -> dict:
@@ -1034,7 +1037,9 @@ def list_maps(zone_id: str) -> list[dict]:
 
 
 def get_map(mindmap_id: str) -> dict:
-    mindmap = _require_map(mindmap_id)
+    with db.connect() as connection:
+        mindmap = _require_map(mindmap_id, connection)
+        nodes = _rows_to_nodes(_node_rows(mindmap_id, connection))
     return {
         "id": mindmap["id"],
         "zone_id": mindmap["zone_id"],
@@ -1044,7 +1049,7 @@ def get_map(mindmap_id: str) -> dict:
         "theme": mindmap["theme"] or DEFAULT_THEME,
         "layout": _parse_layout(mindmap["layout_json"]),
         "updated_at": mindmap["updated_at"],
-        "nodes": _rows_to_nodes(_node_rows(mindmap_id)),
+        "nodes": nodes,
     }
 
 

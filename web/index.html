@@ -599,14 +599,12 @@
   }
   .kg-field {
     position: relative; min-width: 0; min-height: 0; overflow: hidden;
-    background: radial-gradient(ellipse at 40% 48%, #1a3849 0%, transparent 62%),
-      radial-gradient(ellipse at 92% 10%, #242844 0%, transparent 48%), #0d1927;
+    background: radial-gradient(ellipse at 50% 43%, #1a373a 0%, transparent 68%), #101c26;
   }
   .kg-field::before {
-    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .24;
-    background-image: radial-gradient(#99c9d8 .65px, transparent .85px),
-      radial-gradient(#a7aade .55px, transparent .75px);
-    background-size: 53px 41px, 89px 71px; background-position: 0 0, 14px 22px;
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22;
+    background-image: radial-gradient(circle, #83aaa7 .65px, transparent 1px);
+    background-size: 26px 26px; background-position: center;
   }
   .kg-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
   .kg-svg:active { cursor: grabbing; }
@@ -631,8 +629,9 @@
   .kg-filter-items hr { border: 0; border-top: 1px solid #395367; margin: 4px 0; }
   .kg-legend { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 8px; flex-wrap: wrap; max-width: calc(100% - 20px); padding: 6px 9px; border: 1px solid #31495d; border-radius: 6px; background: #0e1c2beb; color: #b1c6d5; font-size: 10.5px; pointer-events: none; }
   .kg-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .kg-legend .kg-dot { border-radius: 2px; }
   .kg-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
-  .kg-detail { position: relative; min-width: 0; overflow: auto; padding: 15px 14px; border-left: 1px solid #2b4255; background: #132230; color: #dfedf5; font: 12px/1.6 var(--font); }
+  .kg-detail { position: relative; min-width: 0; overflow: auto; padding: 15px 14px; border-left: 1px solid #2b4255; background: #14252d; color: #dfedf5; font: 12px/1.6 var(--font); }
   .kg-detail h3 { margin: 4px 0 6px; color: #f1fbff; font-size: 16px; overflow-wrap: anywhere; }
   .kg-detail .kg-type { color: #9ddcce; font-size: 11px; }
   .kg-detail p { margin: 4px 0; color: #aabecb; overflow-wrap: anywhere; }
@@ -650,17 +649,57 @@
   .kg-link-document { stroke: #92aac7; stroke-width: 1; opacity: .53; }
   .kg-link-note { stroke: #b9a1ea; stroke-width: 1; opacity: .56; }
   .kg-link-mindmap { stroke: #e5ab73; stroke-width: 1; opacity: .56; }
-  .kg-link.kg-dim { opacity: .1; }
+  .kg-link.kg-dim { opacity: .24; }
   .kg-link.kg-emphasis { opacity: .9; }
-  .kg-node { cursor: pointer; }
+  .kg-node { cursor: pointer; outline: none; }
   .kg-node-label { fill: #d8e8f2; font: 10.5px var(--font); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #0e1b28; stroke-width: 3px; stroke-linejoin: round; }
-  .kg-node-zone .kg-node-label { fill: #fff0c9; font-size: 12px; font-weight: 700; }
+  .kg-node-zone .kg-node-label { fill: #f5e8ce; font-size: 12px; font-weight: 680; text-anchor: start; stroke: none; }
   .kg-node-document .kg-node-label, .kg-node-note .kg-node-label, .kg-node-mindmap .kg-node-label { opacity: 0; }
-  .kg-node.kg-dim { opacity: .2; }
-  .kg-node .kg-halo { opacity: .24; pointer-events: none; }
+  .kg-node.kg-dim:not(:hover, :focus-visible) { opacity: .44; }
+  .kg-node .kg-halo { fill: var(--kg-tone); opacity: .12; pointer-events: none; }
+  .kg-node .kg-core { fill: #14282f; stroke: var(--kg-tone); stroke-width: 1; }
+  .kg-node .kg-symbol { fill: none; stroke: var(--kg-tone); stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .kg-node-zone .kg-core { fill: #213738; stroke: #9c825b; }
+  .kg-node-zone .kg-hub-mark { fill: #3f4338; }
   .kg-node:is(:hover, :focus-visible, .kg-selected, .kg-match) .kg-node-label { fill: #fff; opacity: 1; font-weight: 700; }
-  .kg-node:is(:hover, :focus-visible, .kg-selected, .kg-match) .kg-halo { opacity: .85; }
-  .kg-node.kg-pinned .kg-core { stroke: #fff1be; stroke-width: 2; }
+  .kg-node:is(:hover, :focus-visible, .kg-selected, .kg-match) .kg-halo { opacity: .28; }
+  .kg-node:is(:focus-visible, .kg-selected, .kg-match, .kg-pinned) .kg-core { stroke: var(--kg-tone); stroke-width: 1.8; }
+  .kg-shell.kg-shell--empty { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(340px, 1fr); }
+  .kg-field--empty { display: grid; place-items: center; padding: 32px 18px; }
+  .kg-onboard { position: relative; width: min(100%, 380px); text-align: center; }
+  .kg-onboard-art { position: relative; width: 156px; height: 100px; margin: 0 auto 22px; }
+  .kg-onboard-art::before {
+    content: ""; position: absolute; inset: 13px 34px; border: 1px solid #6d9f9238;
+    border-radius: 48%; background: #81b9a40c; box-shadow: 0 0 46px #78d4bc14;
+  }
+  .kg-onboard-branch { position: absolute; top: 50%; left: 50%; width: 59px; height: 1px; background: #729f90; transform-origin: left; }
+  .kg-onboard-branch::after {
+    content: ""; position: absolute; right: 0; top: -5px; width: 9px; height: 9px;
+    border: 1px solid currentColor; border-radius: 3px; background: #1c3639; box-shadow: 0 0 0 4px #101c2699;
+  }
+  .kg-onboard-branch:nth-child(1) { transform: rotate(-30deg); color: #baddcc; }
+  .kg-onboard-branch:nth-child(2) { transform: rotate(28deg); width: 55px; color: #dfbd89; }
+  .kg-onboard-branch:nth-child(3) { transform: rotate(198deg); color: #a6c8f3; }
+  .kg-onboard-core {
+    position: absolute; top: 50%; left: 50%; width: 48px; height: 48px; transform: translate(-50%, -50%);
+    display: grid; place-items: center; border: 1px solid #80aa99; border-radius: 14px;
+    background: linear-gradient(145deg, #33524b, #203a3b); box-shadow: 0 8px 25px #0a161b99, 0 0 0 5px #8ac9b018;
+  }
+  .kg-onboard-core::before {
+    content: ""; width: 7px; height: 7px; border-radius: 2px; background: #c1e9d5;
+    transform: translate(-5px, -5px); box-shadow: 10px 0 #c1e9d5, 0 10px #c1e9d5, 10px 10px #e1bd84;
+  }
+  .kg-onboard h3 { margin: 0; color: #f5f3e8; font-size: clamp(22px, 3vw, 32px); line-height: 1.25; overflow-wrap: anywhere; }
+  .kg-onboard p { margin: 10px 0 20px; color: #b3c8ca; font-size: 13px; line-height: 1.7; }
+  .kg-onboard-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .kg-onboard-actions button {
+    min-height: 38px; padding: 6px 13px; border: 1px solid #517570; border-radius: 8px;
+    color: #e2ede6; background: #1b3337; font-size: 12.5px; font-weight: 650;
+  }
+  .kg-onboard-actions button:hover { border-color: #a4cab9; }
+  .kg-onboard-actions button:first-child { color: #142f2b; background: #b9ddc9; border-color: #b9ddc9; }
+  .kg-onboard-actions button:first-child:hover { background: #d0eddd; }
+  .kg-onboard-actions button:focus-visible { outline: 2px solid #d0eddd; outline-offset: 3px; }
   .kg-small-labels .kg-node-knowledge:not(:hover, :focus-visible, .kg-selected, .kg-match) .kg-node-label { opacity: 0; }
   .kg-doc-tree { min-height: 100%; padding: 10px 12px 18px; background: #101e2c; color: #dbe9f0; }
   .kg-doc-group { margin: 4px 0; border-bottom: 1px solid #1c2d3d; }
@@ -695,6 +734,10 @@
     .library-page { padding: 10px; }
     .library-layout { display: flex; flex-direction: column; flex: none; }
     .zone-list { max-height: 168px; }
+    .docs-head-left { display: grid; gap: 2px; }
+    .docs-head-left .muted { font-size: 11.5px; white-space: nowrap; }
+    .docs-head-right { flex: 0 0 auto; }
+    .library-view-toggle button { padding-inline: 8px; white-space: nowrap; }
     .kg-shell { grid-template-rows: auto minmax(320px, 52vh) auto; flex: none; }
     .kg-toolbar { padding: 7px; }
     .kg-zoom { margin-left: 0; }
@@ -932,17 +975,17 @@
   }
 
   /* ---------- settings ---------- */
-  body:has(.settings-page), .app:has(.settings-page) { min-width: 0; }
+  body:has(:is(.settings-page, .library-page)), .app:has(:is(.settings-page, .library-page)) { min-width: 0; }
   .settings-stack { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; }
   .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   @media (max-width: 720px) {
-    .app:has(.settings-page) .app-body { flex-direction: column; }
-    .app:has(.settings-page) .sidebar { width: 100%; flex: 0 0 auto; padding: 2px 8px; border-width: 0 0 1px; border-style: solid; border-color: var(--border); }
-    .app:has(.settings-page) :is(.new-conv, .conv-list, .sidebar-divider, #topZone, #modelState, .topbar-sep) { display: none; }
-    .app:has(.settings-page) .side-nav { flex-direction: row; overflow-x: auto; }
-    .app:has(.settings-page) .side-nav button { white-space: nowrap; gap: 4px; padding-inline: 6px; }
-    .app:has(.settings-page) .topbar { padding-inline: 8px; gap: 4px; }
-    .app:has(.settings-page) .topbar-right { gap: 4px; }
+    .app:has(:is(.settings-page, .library-page)) .app-body { flex-direction: column; }
+    .app:has(:is(.settings-page, .library-page)) .sidebar { width: 100%; flex: 0 0 auto; padding: 2px 8px; border-width: 0 0 1px; border-style: solid; border-color: var(--border); }
+    .app:has(:is(.settings-page, .library-page)) :is(.new-conv, .conv-list, .sidebar-divider, #topZone, #modelState, .topbar-sep) { display: none; }
+    .app:has(:is(.settings-page, .library-page)) .side-nav { flex-direction: row; overflow-x: auto; }
+    .app:has(:is(.settings-page, .library-page)) .side-nav button { white-space: nowrap; gap: 4px; padding-inline: 6px; }
+    .app:has(:is(.settings-page, .library-page)) .topbar { padding-inline: 8px; gap: 4px; }
+    .app:has(:is(.settings-page, .library-page)) .topbar-right { gap: 4px; }
     .settings-page { padding: 12px 10px 20px; }
     .settings-grid { grid-template-columns: minmax(0, 1fr); }
   }
@@ -1594,18 +1637,26 @@ function mathLooksLike(text) {
   return /[=<>^_|√∫∑Σ∞≤≥≠≈±×÷λθαβγδμσφωΔΩ∂∇]|\\[A-Za-z]+/.test(core);
 }
 
+var MATH_HTML_CACHE = new Map();
+
 function mathRenderSegment(tex, displayMode) {
   var source = String(tex === null || tex === undefined ? '' : tex);
   if (typeof katex === 'undefined') {
     return '<span class="math-fallback">' + esc(source) + '</span>';
   }
+  var normalized = mathTexNormalize(source);
+  var cacheKey = (displayMode ? 'D:' : 'I:') + normalized;
+  if (MATH_HTML_CACHE.has(cacheKey)) return MATH_HTML_CACHE.get(cacheKey);
   try {
-    return katex.renderToString(mathTexNormalize(source), {
+    var rendered = katex.renderToString(normalized, {
       displayMode: !!displayMode,
       throwOnError: true,
       strict: 'ignore',
       trust: false
     });
+    if (MATH_HTML_CACHE.size >= 512) MATH_HTML_CACHE.delete(MATH_HTML_CACHE.keys().next().value);
+    MATH_HTML_CACHE.set(cacheKey, rendered);
+    return rendered;
   } catch (err) {
     return '<span class="math-fallback" title="' + esc(err && err.message ? err.message : '公式渲染失败') + '">'
       + esc(source) + '</span>';
@@ -1848,18 +1899,6 @@ function libraryScopeText() {
   var node = nodeById(state.libraryNodeId);
   if (!zone) return '';
   return node ? zone.name + ' / ' + (node.path || node.name) : zone.name;
-}
-
-function findDocName(documentId) {
-  if (!documentId) return '';
-  var pools = [state.mapDocs, state.libraryDocs];
-  for (var p = 0; p < pools.length; p += 1) {
-    var pool = pools[p] || [];
-    for (var i = 0; i < pool.length; i += 1) {
-      if (pool[i].id === documentId) return pool[i].filename || '';
-    }
-  }
-  return '';
 }
 
 function fillFixed(template, value) {
@@ -2939,7 +2978,7 @@ function route() {
   if (state.view !== 'notes' && scholar.recording) scholarStopRecording(false);
   disposeMapViewport();
   kgStopTicker();
-  $('meta[name="viewport"]').content = ['chat', 'map', 'notes', 'settings'].includes(state.view) ? 'width=device-width, initial-scale=1' : 'width=1280';
+  $('meta[name="viewport"]').content = ['chat', 'library', 'map', 'notes', 'settings'].includes(state.view) ? 'width=device-width, initial-scale=1' : 'width=1280';
   renderShell();
   saveUiState();
   if (state.view === 'chat') renderChat();
@@ -3365,14 +3404,14 @@ function currentStudy() {
   } else {
     var scope = JSON.stringify([conversation.id, conversation.zone_id, conversation.node_id || '']);
     if (!state.study || state.study.scope !== scope) {
-      state.study = { scope: scope, documents: null, loading: false, error: '', documentId: '', page: 1, ask: false };
+      state.study = { scope: scope, documents: null, loading: false, error: '', documentId: '', page: 1, ask: false, assets: new Map() };
     }
   }
   return state.study;
 }
 
 function invalidateStudyDocuments() {
-  if (state.study) state.study = Object.assign({}, state.study, { documents: null, loading: false, error: '' });
+  if (state.study) state.study = Object.assign({}, state.study, { documents: null, loading: false, error: '', assets: new Map() });
 }
 
 function studyDocumentPath(documentId) {
@@ -3467,6 +3506,42 @@ function studyPageLabel(doc, number) {
   return doc.ext === '.pdf' ? '第 ' + number + ' 页' : '第 ' + number + ' 张幻灯片';
 }
 
+function studyPageAsset(study, doc, base, page, prefetch) {
+  var path = base + '/pages/' + page;
+  var cache = study.assets;
+  var cached = cache.get(path);
+  if (cached) {
+    cache.delete(path);
+    cache.set(path, cached);
+    return cached;
+  }
+  var pending = (async function () {
+    var textOnly = doc.ext === '.pptx' && state.health && state.health.cloud;
+    if (!textOnly) {
+      var image = new Image();
+      if (prefetch) image.fetchPriority = 'low';
+      var loaded = await new Promise(function (resolve) {
+        image.onload = function () { resolve(true); };
+        image.onerror = function () { resolve(false); };
+        image.src = API_BASE + path + '/preview';
+      });
+      if (loaded) return { image: image };
+    }
+    try {
+      var result = await apiGet(path + '/text');
+      var text = String(result.text || '').trim();
+      if (text) return { text: text, textOnly: textOnly };
+    } catch (err) { /* 原文件下载仍可用 */ }
+    return null;
+  })().then(function (asset) {
+    if (!asset && cache.get(path) === pending) cache.delete(path);
+    return asset;
+  });
+  cache.set(path, pending);
+  if (cache.size > 8) cache.delete(cache.keys().next().value);
+  return pending;
+}
+
 function renderStudyPage() {
   var reader = $('#studyReader');
   if (!reader) return;
@@ -3493,34 +3568,31 @@ function renderStudyPage() {
     + '<div class="study-actions"><button type="button" class="btn btn-outline btn-sm" id="studyAskBtn" aria-pressed="' + study.ask + '">针对本页提问</button>'
     + '<a class="btn btn-ghost btn-sm" href="' + esc(API_BASE + base + '/original') + '">下载原文件</a></div></div>'
     + '<div class="study-preview" id="studyPreview" tabindex="0" role="region" aria-label="' + esc(label) + '">'
-    + loadingHtml('正在加载原页…') + '</div>';
+    + loadingHtml(doc.ext === '.pptx' && state.health?.cloud ? '正在加载幻灯片文字…' : '正在加载原页…') + '</div>';
   var preview = $('#studyPreview');
-  var pagePath = base + '/pages/' + study.page;
-  var image = new Image();
-  image.alt = label;
-  image.addEventListener('load', function () {
-    if (!preview.isConnected) return;
-    var full = document.createElement('a');
-    full.href = image.src;
-    full.target = '_blank';
-    full.rel = 'noopener';
-    full.setAttribute('aria-label', '放大查看 ' + label);
-    full.appendChild(image);
-    preview.replaceChildren(full);
+  var currentPage = study.page;
+  studyPageAsset(study, doc, base, currentPage, false).then(function (asset) {
+    if (!preview.isConnected || state.study !== study) return;
+    if (asset && asset.image) {
+      var full = document.createElement('a');
+      full.href = asset.image.src;
+      full.target = '_blank';
+      full.rel = 'noopener';
+      full.setAttribute('aria-label', '放大查看 ' + label);
+      asset.image.alt = label;
+      full.appendChild(asset.image);
+      preview.replaceChildren(full);
+    } else if (asset && asset.text) {
+      preview.innerHTML = '<p class="small muted">'
+        + (asset.textOnly ? '提取的幻灯片文字' : '该页图像暂不可用，以下为提取文字。')
+        + '</p><pre class="dc-source">' + esc(asset.text) + '</pre>';
+    } else {
+      preview.innerHTML = '<p class="drawer-empty">暂时无法预览此页，可下载原文件查看。</p>';
+    }
+    if (asset && currentPage < count && !navigator.connection?.saveData) {
+      studyPageAsset(study, doc, base, currentPage + 1, true);
+    }
   });
-  image.addEventListener('error', async function () {
-    if (!preview.isConnected) return;
-    var text = '';
-    try {
-      var result = await apiGet(pagePath + '/text');
-      text = String(result.text || '').trim();
-    } catch (err) { /* 原文件下载仍可用 */ }
-    if (!preview.isConnected) return;
-    preview.innerHTML = text
-      ? '<p class="small muted">该页图像暂不可用，以下为提取文字。</p><pre class="dc-source">' + esc(text) + '</pre>'
-      : '<p class="drawer-empty">暂时无法预览此页，可下载原文件查看。</p>';
-  });
-  image.src = API_BASE + pagePath + '/preview';
 }
 
 function updateStudyContext() {
@@ -4021,6 +4093,13 @@ var KG_META = {
   note: { label: '笔记', color: '#c3a7f5' },
   mindmap: { label: '导图', color: '#ecaa72' }
 };
+var KG_MARKS = {
+  zone: 'M-4-4h8v8h-8zM0-4v8M-4 0h8',
+  knowledge: 'M-4 3v-6h3l1 1h4v5z',
+  document: 'M-3-4h4l2 2v6h-6zM0-4v3h3M-1 1h2',
+  note: 'M-3-4h6v8h-6zM-1-1h2M-1 1h2',
+  mindmap: 'M-3.5 0h2m0-3v6m0-6h4m-4 6h4'
+};
 var KG_EDGE_LABELS = { hierarchy: '上下级', document: '资料归属', note: '笔记归属', mindmap: '导图归属' };
 var kgMotionReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 var kgResizeObserver = null;
@@ -4049,7 +4128,9 @@ function kgBuildGraph(zone, docs, notes, maps) {
   function owner(nodeId) {
     return byId['node:' + nodeId] || byId[zoneKey];
   }
-  add({ id: zoneKey, kind: 'zone', label: zone.name, sub: docs.length + ' 份资料', r: 15, meta: zone });
+  var hubLabel = kgShort(zone.name, 9);
+  add({ id: zoneKey, kind: 'zone', label: zone.name, hubLabel: hubLabel, width: Math.max(96, hubLabel.length * 12 + 53),
+    sub: docs.length + ' 份资料', r: 15, meta: zone });
   zoneNodes.forEach(function (node) {
     add({
       id: 'node:' + node.id, kind: 'knowledge', label: node.name,
@@ -4097,7 +4178,7 @@ function kgInitialLayout(graph) {
     var offset = start;
     node.children.forEach(function (child, index) {
       var arc = span * child.weight / node.weight;
-      var step = child.kind === 'knowledge' ? 93 : 67;
+      var step = (child.kind === 'knowledge' ? 93 : 67) + (node === root ? 28 : 0);
       var nextRadius = radius + Math.max(step, Math.min(220, 19 / arc));
       var lanes = Math.max(1, Math.ceil(19 / (nextRadius * arc)));
       place(child, offset, arc, nextRadius + (index % lanes) * 18);
@@ -4194,6 +4275,23 @@ function kgPath(a, b) {
   return 'M' + a.x.toFixed(1) + ' ' + a.y.toFixed(1) + 'L' + b.x.toFixed(1) + ' ' + b.y.toFixed(1);
 }
 
+function kgNodeVisual(node) {
+  var symbol = '<path class="kg-symbol" d="' + KG_MARKS[node.kind] + '"></path>';
+  if (node.kind === 'zone') {
+    var left = -node.width / 2;
+    return '<rect class="kg-halo" x="' + (left - 4) + '" y="-23" width="' + (node.width + 8) + '" height="46" rx="13"></rect>'
+      + '<rect class="kg-core" x="' + left + '" y="-19" width="' + node.width + '" height="38" rx="10"></rect>'
+      + '<g transform="translate(' + (left + 20) + ' 0)"><rect class="kg-hub-mark" x="-10" y="-10" width="20" height="20" rx="5"></rect>'
+      + symbol + '</g><text class="kg-node-label" x="' + (left + 36) + '" y="4">' + esc(node.hubLabel) + '</text>';
+  }
+  var r = node.r + 1;
+  return '<circle class="kg-halo" r="' + (r + 4) + '"></circle><circle r="' + Math.max(r + 3, 11)
+    + '" fill="transparent"></circle><rect class="kg-core" x="' + -r + '" y="' + -r + '" width="' + (r * 2)
+    + '" height="' + (r * 2) + '" rx="' + (node.kind === 'knowledge' ? 4 : 2.5) + '"></rect>'
+    + symbol + '<text class="kg-node-label" y="' + (node.r + 12) + '">'
+    + esc(kgShort(node.label, node.kind === 'document' ? 20 : 16)) + '</text>';
+}
+
 function kgDrawScene() {
   var graph = state.libraryGraph;
   var viewport = $('#kgViewport');
@@ -4220,16 +4318,10 @@ function kgDrawScene() {
       + (node.pinned ? ' kg-pinned' : '')
       + (hits.has(node.id) ? ' kg-match' : '')
       + ((emphasized.size || query) && !highlighted.has(node.id) ? ' kg-dim' : '');
-    var isDocument = node.kind === 'document';
-    var glow = node.kind === 'zone' ? 10 : 4;
-    var core = '<circle class="kg-core" r="' + node.r + '" fill="' + (isDocument ? '#102033' : meta.color)
-      + '" stroke="' + meta.color + '" stroke-width="1.3"></circle>';
-    return '<g class="' + classes + '" data-kg-node="' + esc(node.id) + '" transform="translate(' + node.x.toFixed(1) + ' '
-      + node.y.toFixed(1) + ')" role="button" tabindex="0" aria-pressed="' + (node.id === selectedId)
-      + '" aria-label="' + esc(meta.label + '：' + node.label) + '">'
-      + '<title>' + esc(node.label) + '</title><circle class="kg-halo" r="' + (node.r + glow)
-      + '" fill="' + meta.color + '"></circle><circle r="' + Math.max(node.r + 2, 11) + '" fill="transparent"></circle>' + core
-      + '<text class="kg-node-label" y="' + (node.r + 12) + '">' + esc(kgShort(node.label, isDocument ? 20 : 16)) + '</text></g>';
+    return '<g class="' + classes + '" style="--kg-tone:' + meta.color + '" data-kg-node="' + esc(node.id)
+      + '" transform="translate(' + node.x.toFixed(1) + ' ' + node.y.toFixed(1) + ')" role="button" tabindex="0" aria-pressed="'
+      + (node.id === selectedId) + '" aria-label="' + esc(meta.label + '：' + node.label) + '">'
+      + '<title>' + esc(node.label) + '</title>' + kgNodeVisual(node) + '</g>';
   });
   var focusedNode = document.activeElement && document.activeElement.getAttribute('data-kg-node');
   viewport.innerHTML = '<g aria-hidden="true">' + links.join('') + '</g><g>' + nodes.join('') + '</g>';
@@ -4245,7 +4337,7 @@ function kgDrawScene() {
     if (focus) focus.el.focus({ preventScroll: true });
   }
   var status = $('#kgSearchStatus');
-  status.textContent = query ? hits.size + ' 个匹配结果' : scene.nodes.length <= 1 && graph.nodes.length === 1 ? '上传资料或创建知识节点后，这里将显示关系。' : '';
+  status.textContent = query ? hits.size + ' 个匹配结果' : '';
   $('#kgDetail').innerHTML = kgDetailHtml(graph);
   kgUpdateHeader();
 }
@@ -4391,10 +4483,23 @@ function renderLibraryGraph() {
   if (!stage || state.libraryView !== 'graph') return;
   kgStopTicker();
   var graph = state.libraryGraph;
-  if (!graph || graph.zone.id !== state.libraryZoneId) {
+  var hasGraph = graph && graph.zone.id === state.libraryZoneId;
+  var empty = hasGraph && graph.nodes.length === 1;
+  stage.classList.toggle('kg-shell--empty', Boolean(empty));
+  if (!hasGraph) {
     stage.innerHTML = '<div class="kg-empty" role="status">' + (state.libraryGraphError
       ? esc(state.libraryGraphError) + '<button type="button" data-kg-action="refresh">重试</button>'
       : '正在加载关系星图…') + '</div>';
+    return;
+  }
+  if (empty) {
+    stage.innerHTML = '<div class="kg-field kg-field--empty"><div class="kg-onboard">'
+      + '<div class="kg-onboard-art" aria-hidden="true"><span class="kg-onboard-branch"></span>'
+      + '<span class="kg-onboard-branch"></span><span class="kg-onboard-branch"></span><span class="kg-onboard-core"></span></div>'
+      + '<h3>' + esc(graph.zone.name) + '</h3><p>上传第一份资料，或先创建知识节点。</p>'
+      + '<div class="kg-onboard-actions"><button type="button" data-kg-action="upload">上传资料</button>'
+      + '<button type="button" data-kg-action="create-node">创建知识节点</button></div></div></div>';
+    kgUpdateHeader();
     return;
   }
   function filterOptions(values, selected, attribute) {
@@ -4518,10 +4623,12 @@ function kgResetView() {
   var svg = $('#kgSvg');
   if (!graph || !svg || !svg.clientWidth || !svg.clientHeight) return;
   var bounds = kgVisibleScene(graph).nodes.reduce(function (box, node) {
-    box.left = Math.min(box.left, node.x - node.r);
-    box.right = Math.max(box.right, node.x + node.r);
-    box.top = Math.min(box.top, node.y - node.r);
-    box.bottom = Math.max(box.bottom, node.y + node.r + 16);
+    var hub = node.kind === 'zone';
+    var halfWidth = hub ? node.width / 2 : node.r;
+    box.left = Math.min(box.left, node.x - halfWidth);
+    box.right = Math.max(box.right, node.x + halfWidth);
+    box.top = Math.min(box.top, node.y - (hub ? 19 : node.r));
+    box.bottom = Math.max(box.bottom, node.y + (hub ? 19 : node.r + 16));
     return box;
   }, { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity });
   if (!Number.isFinite(bounds.left)) return;
@@ -4591,7 +4698,11 @@ function bindLibraryGraphEvents(stage) {
     if (button.dataset.kgAction === 'refresh') { loadLibraryGraph(true); return; }
     var graph = state.libraryGraph;
     if (!graph) return;
-    if (button.dataset.kgZoom) {
+    if (button.dataset.kgAction === 'upload') {
+      openUploadModal(graph.zone.id, '');
+    } else if (button.dataset.kgAction === 'create-node') {
+      openNodeModal('create', graph.zone.id, null);
+    } else if (button.dataset.kgZoom) {
       var zoom = button.dataset.kgZoom;
       if (zoom === 'reset') kgResetView();
       else kgZoom(zoom === 'in' ? 1.2 : 1 / 1.2);
@@ -6020,7 +6131,7 @@ function paintMapViewport(view) {
     ? 'translate(' + view.x + 'px, ' + view.y + 'px) scale(' + view.scale + ')'
     : '';
   $('#mapZoomLevel').textContent = view.width ? Math.max(1, Math.round(view.scale * 100)) + '%' : '—';
-  if (typeof updateMinimap === 'function') updateMinimap();
+  if (typeof updateMinimapViewport === 'function') updateMinimapViewport();
 }
 
 function moveMapViewport(view, x, y) {
@@ -6329,16 +6440,14 @@ async function generateMap(mode) {
   updateMapButtons();
   setMapStatus('正在生成导图…');
   try {
-    var result = await apiPost('/mindmaps', {
+    var result = await apiPost('/mindmaps?include_sources=false', {
       zone_id: state.mapZoneId,
       document_ids: documentIds,
       title: title,
       mode: mode
     });
     invalidateLibraryGraph();
-    await loadMaps();
-    state.mapId = result.mindmap_id;
-    await openMap(result.mindmap_id);
+    await Promise.all([loadMaps(), openMap(result.mindmap_id)]);
     var statusText = '已生成' + (MAP_MODE[mode] || mode) + '导图：节点 ' + toInt(result.nodes ? result.nodes.length : 0) + ' 个。';
     if (result.truncated) statusText += '节点数或层级超出上限，已自动截断。';
     setMapStatus(result.warning ? '⚠ ' + result.warning + ' ' + statusText : statusText);
@@ -6355,9 +6464,15 @@ async function generateMap(mode) {
   }
 }
 
+var mapOpenRevision = 0;
+var mapOpeningId = null;
+
 async function openMap(mindmapId) {
   if (!mindmapId) return;
+  var revision = ++mapOpenRevision;
+  mapOpeningId = mindmapId;
   state.mapId = mindmapId;
+  state.mapData = null;
   mapClearSelection();
   state.mapCollapsed = {};
   state.mapExportBusy = false;
@@ -6371,9 +6486,14 @@ async function openMap(mindmapId) {
   state.mapWordCloud = false;
   state.mapDropTargetKey = null;
   state.mapStrokeDraft = null;
+  clearMapError();
+  renderMapList();
+  renderCanvas();
+  renderMapEditPanel();
+  updateMapButtons();
   try {
-    var data = await apiGet('/mindmaps/' + encodeURIComponent(mindmapId));
-    if (state.mapId !== mindmapId) return;
+    var data = await apiGet('/mindmaps/' + encodeURIComponent(mindmapId) + '?include_sources=false');
+    if (revision !== mapOpenRevision || state.mapId !== mindmapId) return;
     state.mapData = data;
     state.mapTheme = data && MAP_THEME_DEFS[data.theme] ? data.theme : 'fresh';
     try {
@@ -6399,9 +6519,11 @@ async function openMap(mindmapId) {
     }
     clearMapError();
   } catch (err) {
-    state.mapData = null;
+    if (revision !== mapOpenRevision || state.mapId !== mindmapId) return;
     showMapError(failMessage(err));
     toast(failMessage(err), 'error');
+  } finally {
+    if (revision === mapOpenRevision) mapOpeningId = null;
   }
   renderMapList();
   renderCanvas();
@@ -6891,9 +7013,11 @@ function renderCanvas() {
     viewport.classList.toggle('map-pen-mode', !!state.mapPenMode);
   }
   if (!state.mapData) {
-    canvas.innerHTML = '<div class="canvas-empty">'
-      + esc(state.maps.length ? '在左侧选择一个导图。' : '当前知识区还没有导图。选择上方资料后生成。')
-      + '</div>';
+    canvas.innerHTML = mapOpeningId && mapOpeningId === state.mapId
+      ? '<div class="canvas-empty" role="status">正在打开导图…</div>'
+      : '<div class="canvas-empty">'
+        + esc(state.maps.length ? '在左侧选择一个导图。' : '当前知识区还没有导图。选择上方资料后生成。')
+        + '</div>';
     canvas.style.width = '100%';
     canvas.style.height = 'auto';
     if (mapViewport) { mapViewport.width = 0; mapViewport.height = 0; paintMapViewport(mapViewport); }
@@ -7015,7 +7139,7 @@ function renderCanvas() {
     state.mapStrokeDraft.points.forEach(function (point, index) {
       draftPath += (index ? ' L' : 'M') + point.x + ' ' + point.y;
     });
-    draftPart = '<path d="' + draftPath + '" fill="none" stroke="' + esc(state.mapStrokeDraft.color)
+    draftPart = '<path id="mapStrokeDraft" d="' + draftPath + '" fill="none" stroke="' + esc(state.mapStrokeDraft.color)
       + '" stroke-width="' + Number(state.mapStrokeDraft.width)
       + '" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>';
   }
@@ -7029,7 +7153,7 @@ function renderCanvas() {
   }
   sizeMapViewport(layout);
   bindCanvasInteractions();
-  updateMinimap();
+  updateMinimap(layout);
 }
 
 function sizeMapViewport(layout) {
@@ -7571,10 +7695,6 @@ function renderMapEditPanel() {
     return;
   }
   var isRoot = node.node_key === 'root' || !node.parent_key;
-  var chunkIds = Array.isArray(node.source_chunk_ids) ? node.source_chunk_ids : [];
-  var sourceName = node.source_filename || findDocName(node.source_document_id) || node.source_document_id || '无';
-  var chunkPreview = chunkIds.slice(0, 3).join('、');
-  if (chunkIds.length > 3) chunkPreview += ' …';
   var shapeOptions = MAP_SHAPE_ORDER.map(function (key) {
     return '<option value="' + key + '"' + ((node.shape || 'roundrect') === key ? ' selected' : '') + '>'
       + esc(MAP_SHAPE_DEFS[key].name) + '</option>';
@@ -7589,22 +7709,6 @@ function renderMapEditPanel() {
     + '<div class="map-math-preview" id="nodeNotePreview" aria-live="polite"></div>'
     + '<label class="field"><span>形状</span>'
     + '<select id="nodeShapeSelect" class="map-shape-select">' + shapeOptions + '</select></label>'
-    + '<div class="source-box">'
-    + '<div class="source-row"><span class="src-k">来源</span><span class="src-v">' + esc(sourceName) + '</span></div>'
-    + '<div class="source-row"><span class="src-k">来源片段</span><span class="src-v">'
-    + (chunkIds.length ? chunkIds.length + ' 个片段<br><span class="mono">' + esc(chunkPreview) + '</span>' : '无')
-    + '</span></div>'
-    + (node.source_snippet
-      ? '<div class="source-row"><span class="src-k">原文</span><span class="src-v">' + esc(node.source_snippet)
-        + (node.source_page ? '<br><span class="small muted">第 ' + toInt(node.source_page) + ' 页</span>' : '')
-        + '</span></div>'
-      : '')
-    + (node.unverified
-      ? '<div class="source-row"><span class="src-k">校验</span><span class="src-v"><span class="badge badge-warn">未验证来源</span></span></div>'
-      : '')
-    + '<div class="source-row"><span class="src-k">节点来源</span><span class="src-v">'
-    + esc(node.origin === 'user' ? '手动编辑' : 'AI 生成') + '</span></div>'
-    + '</div>'
     + '<div class="edit-actions">'
     + '<button type="button" class="btn btn-primary btn-sm" id="nodeSaveBtn">保存</button>'
     + '<button type="button" class="btn btn-outline btn-sm" id="nodeAddChildBtn">新增子节点</button>'
@@ -7916,9 +8020,8 @@ async function regenerateMap() {
   clearMapError();
   setMapStatus('正在重新生成…');
   try {
-    var result = await apiPost('/mindmaps/' + encodeURIComponent(state.mapData.id) + '/regenerate', {});
-    await loadMaps();
-    await openMap(state.mapData.id);
+    var result = await apiPost('/mindmaps/' + encodeURIComponent(state.mapData.id) + '/regenerate?include_sources=false', {});
+    await Promise.all([loadMaps(), openMap(result.mindmap_id)]);
     var extra = '';
     if (result.warning) extra = ' ⚠ ' + result.warning;
     setMapStatus('已重新生成：保留手改节点 ' + toInt(result.kept_user_nodes)
@@ -8419,7 +8522,30 @@ function toggleMapWordCloud() {
   updateMapButtons();
 }
 
-function updateMinimap() {
+function updateMinimapViewport() {
+  var box = $('#mapMinimap');
+  if (!box) return;
+  if (!state.mapMinimap || !state.mapData || !mapViewport || !mapViewport.width) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  var view = mapViewport;
+  var rect = box.querySelector('#mapMinimapViewport');
+  if (!view.minimapLayout || !rect) return;
+  var pad = view.minimapPad;
+  var scale = view.minimapScale;
+  var vx = pad + (-view.x / view.scale) * scale;
+  var vy = pad + (-view.y / view.scale) * scale;
+  var vw = (view.viewport.clientWidth / view.scale) * scale;
+  var vh = (view.viewport.clientHeight / view.scale) * scale;
+  rect.setAttribute('x', String(vx));
+  rect.setAttribute('y', String(vy));
+  rect.setAttribute('width', String(vw));
+  rect.setAttribute('height', String(vh));
+}
+
+function updateMinimap(layout) {
   var box = $('#mapMinimap');
   if (!box) return;
   if (!state.mapMinimap || !state.mapData || !mapViewport || !mapViewport.width) {
@@ -8428,14 +8554,16 @@ function updateMinimap() {
     return;
   }
   box.hidden = false;
-  var nodes = visibleMapNodes(state.mapData.nodes || []);
-  var layout = computeMapLayout(nodes);
+  if (!layout) layout = computeMapLayout(visibleMapNodes(state.mapData.nodes || []));
+  mapViewport.minimapLayout = layout;
   var themeName = state.mapTheme || 'fresh';
   var isDark = themeName === 'midnight';
   var W = 168;
   var H = 118;
   var pad = 6;
   var scale = Math.min((W - pad * 2) / layout.width, (H - pad * 2) / layout.height);
+  mapViewport.minimapPad = pad;
+  mapViewport.minimapScale = scale;
   var parts = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">',
     '<rect x="0" y="0" width="' + W + '" height="' + H + '" rx="6" fill="'
       + (isDark ? 'rgba(31,36,48,.94)' : 'rgba(255,255,255,.94)')
@@ -8448,15 +8576,11 @@ function updateMinimap() {
       + '" width="' + Math.max(2.5, point.w * scale) + '" height="' + Math.max(2, point.h * scale)
       + '" rx="1.4" fill="' + fill + '" opacity="' + (key === state.mapSelectedKey ? '1' : '0.78') + '"/>');
   });
-  var view = mapViewport;
-  var vx = pad + (-view.x / view.scale) * scale;
-  var vy = pad + (-view.y / view.scale) * scale;
-  var vw = (view.viewport.clientWidth / view.scale) * scale;
-  var vh = (view.viewport.clientHeight / view.scale) * scale;
-  parts.push('<rect x="' + vx + '" y="' + vy + '" width="' + vw + '" height="' + vh
-    + '" rx="2" fill="rgba(20,108,96,.14)" stroke="' + (isDark ? '#8fa8d6' : '#146c60') + '" stroke-width="1.3"/>');
+  parts.push('<rect id="mapMinimapViewport" rx="2" fill="rgba(20,108,96,.14)" stroke="'
+    + (isDark ? '#8fa8d6' : '#146c60') + '" stroke-width="1.3"/>');
   parts.push('</svg>');
   box.innerHTML = parts.join('');
+  updateMinimapViewport();
 }
 
 function toggleMapMinimap() {
@@ -8508,6 +8632,31 @@ function clearMapStrokes() {
   });
 }
 
+function paintMapStrokeDraft() {
+  var canvas = $('#mapCanvas');
+  var svg = canvas ? canvas.querySelector('svg') : null;
+  var draft = state.mapStrokeDraft;
+  if (!svg || !draft || draft.points.length < 2) return;
+  var path = svg.querySelector('#mapStrokeDraft');
+  if (!path) {
+    path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('id', 'mapStrokeDraft');
+    svg.appendChild(path);
+  }
+  var pathData = '';
+  draft.points.forEach(function (point, index) {
+    pathData += (index ? ' L' : 'M') + point.x + ' ' + point.y;
+  });
+  path.setAttribute('d', pathData);
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', draft.color || '#b06a12');
+  path.setAttribute('stroke-width', String(draft.width || 2));
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  path.setAttribute('opacity', '0.75');
+  path.setAttribute('pointer-events', 'none');
+}
+
 function startMapPenStroke(startEvent) {
   if (!state.mapData || !mapViewport) return;
   startEvent.preventDefault();
@@ -8521,6 +8670,7 @@ function startMapPenStroke(startEvent) {
     };
   }
   var before = mapSnapshot();
+  var rafId = 0;
   state.mapStrokeDraft = {
     color: '#b06a12',
     width: 2,
@@ -8529,11 +8679,14 @@ function startMapPenStroke(startEvent) {
   function onMove(ev) {
     if (!state.mapStrokeDraft) return;
     state.mapStrokeDraft.points.push(toCanvasPoint(ev));
-    renderCanvas();
+    if (!rafId) {
+      rafId = requestAnimationFrame(function () { rafId = 0; paintMapStrokeDraft(); });
+    }
   }
   function onUp() {
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     var draft = state.mapStrokeDraft;
     state.mapStrokeDraft = null;
     if (!draft || draft.points.length < 2) {
@@ -9280,20 +9433,45 @@ function renderSettings() {
   else if (!state.settingsLoading && !state.settingsError) loadSettings();
 }
 
+function settingsEndpoint(value) {
+  return (value || '').trim().replace(/\/+$/, '');
+}
+
+function settingsProviderValue(presets, endpoint) {
+  var url = settingsEndpoint(endpoint);
+  return !url || presets.some(function (preset) { return preset.base_url === url; }) ? url : 'custom';
+}
+
+function settingsProviderField(presets, endpoint) {
+  if (!presets.length) return '';
+  var selected = settingsProviderValue(presets, endpoint);
+  return '<label class="field full"><span>模型服务商</span><select id="settingsProvider">'
+    + '<option value="" disabled' + (!selected ? ' selected' : '') + '>选择服务商</option>'
+    + presets.map(function (preset) {
+      return '<option value="' + esc(preset.base_url) + '"' + (selected === preset.base_url ? ' selected' : '') + '>'
+        + esc(preset.name) + '</option>';
+    }).join('')
+    + '<option value="custom"' + (selected === 'custom' ? ' selected' : '') + '>自定义地址</option>'
+    + '</select></label>';
+}
+
 function settingsHtml(settings) {
   var personal = Boolean(settings.cloud);
   var configured = personal ? Boolean(settings.api_key_configured) : Boolean(state.health && state.health.model_configured);
   var form = state.settingsDraft || settings;
+  var presets = settings.model_providers || [];
+  var keepKey = configured && (!personal || settingsEndpoint(form.base_url) === settingsEndpoint(settings.base_url));
   var usage = Array.isArray(settings.usage) ? settings.usage : [];
   var modelCard = '<section class="card"><div class="card-head"><h3>模型配置</h3>'
     + '<span class="badge ' + (configured ? 'badge-ok' : 'badge-warn') + '">'
     + (configured ? '已配置' : '未配置') + '</span></div>'
     + '<div class="card-body">'
     + '<div class="settings-grid">'
+    + settingsProviderField(presets, form.base_url)
     + '<label class="field full"><span>接口地址（Base URL）</span>'
     + '<input type="text" id="settingsBaseUrl" inputmode="url" spellcheck="false" value="' + esc(form.base_url || '') + '" placeholder="OpenAI 兼容接口基地址"></label>'
     + '<label class="field"><span>API 密钥</span>'
-    + '<input type="password" id="settingsApiKey" autocomplete="off" value="" placeholder="' + esc(configured ? '已保存，留空保留' : '输入 API 密钥') + '"></label>'
+    + '<input type="password" id="settingsApiKey" autocomplete="off" value="" placeholder="' + esc(keepKey ? '已保存，留空保留' : '输入 API 密钥') + '"></label>'
     + '<label class="field"><span>模型名称</span>'
     + '<input type="text" id="settingsModel" spellcheck="false" value="' + esc(form.model || '') + '" placeholder="模型服务提供的名称"></label>'
     + '</div>'
@@ -9368,6 +9546,31 @@ function bindSettingsEvents() {
   var clearBtn = $('#settingsClearBtn');
   if (clearBtn) clearBtn.addEventListener('click', openClearModal);
   var apiKeyInput = $('#settingsApiKey');
+  var provider = $('#settingsProvider');
+  if (provider) {
+    var baseUrl = $('#settingsBaseUrl');
+    var model = $('#settingsModel');
+    var settings = state.settings;
+    var previousEndpoint = settingsEndpoint(baseUrl.value);
+    baseUrl.addEventListener('input', function () {
+      var endpoint = settingsEndpoint(baseUrl.value);
+      if (endpoint !== previousEndpoint) apiKeyInput.value = '';
+      previousEndpoint = endpoint;
+      provider.value = settingsProviderValue(settings.model_providers, endpoint);
+      apiKeyInput.placeholder = settings.api_key_configured && endpoint === settingsEndpoint(settings.base_url)
+        ? '已保存，留空保留' : '输入 API 密钥';
+    });
+    provider.addEventListener('change', function () {
+      if (provider.value === 'custom') {
+        baseUrl.focus();
+        baseUrl.select();
+      } else if (provider.value !== settingsEndpoint(baseUrl.value)) {
+        baseUrl.value = provider.value;
+        model.value = '';
+        baseUrl.dispatchEvent(new Event('input'));
+      }
+    });
+  }
   if (apiKeyInput) {
     apiKeyInput.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter') {
@@ -9753,11 +9956,7 @@ async function startDemoApp(session, landing) {
   demoBooted = true;
   applySignedInUser(session);
   hideDemoAuthPage();
-  try { await boot(); } catch (err) { /* boot 已有各自错误处理 */ }
-  if (landing) {
-    state.view = 'chat';
-    if (typeof route === 'function') route();
-  }
+  try { await boot(landing); } catch (err) { /* boot 已有各自错误处理 */ }
 }
 
 function startSupabaseApp(status, landing) {
@@ -10123,19 +10322,20 @@ function bindDemoAuthEvents() {
 /* =========================================================
  * boot
  * ========================================================= */
-async function boot() {
+async function boot(landing) {
   loadUiState();
+  if (landing) state.view = 'chat';
   bindShell();
   renderShell();
   refreshHealth();
-  await refreshZones();
-  await refreshNodes();
-  await refreshConversations();
+  var main = $('#main');
+  if (main && !main.hasChildNodes()) main.innerHTML = loadingHtml('正在加载工作台…');
+  await Promise.all([refreshZones(), refreshNodes(), refreshConversations()]);
   if (!state.currentConversationId && state.conversations.length) {
     var firstConv = state.conversations[0];
     state.currentConversationId = firstConv.id;
     state.currentConversation = firstConv;
-    if (firstConv.zone_id) state.currentZoneId = firstConv.zone_id;
+    if (state.view === 'chat' && firstConv.zone_id) state.currentZoneId = firstConv.zone_id;
     try { await loadMessages(firstConv.id); } catch (err) { /* 保持空会话界面 */ }
     var lastBootMessage = lastAssistantMessage();
     state.activeMessageId = lastBootMessage ? lastBootMessage.id : null;

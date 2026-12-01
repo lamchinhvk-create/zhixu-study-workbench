@@ -40,6 +40,36 @@ class ChatPagePreviews(unittest.TestCase):
         self.assertEqual(response.json().get("status"), "ready", response.text)
         return response.json()["document_id"]
 
+
+    def test_cloud_pdf_previews_reuse_source_bytes_only_within_account_and_content(self):
+        original = self.app._cloud_pdf_bytes
+        preview = self.app._cloud_pdf_preview
+        self.addCleanup(original.cache_clear)
+        self.addCleanup(preview.cache_clear)
+        with pymupdf.open() as pdf:
+            pdf.new_page().insert_text((50, 50), "first page")
+            pdf.new_page().insert_text((50, 50), "second page")
+            data = pdf.tobytes()
+
+        with patch.object(self.app.cloud_files, "read", return_value=data) as read:
+            first = preview("test-account-a", "pdf", "digest-a", 1)
+            second = preview("test-account-a", "pdf", "digest-a", 2)
+            self.assertNotEqual(first, second)
+            self.assertEqual(first, preview("test-account-a", "pdf", "digest-a", 1))
+            self.assertEqual(read.call_count, 1)
+            preview("test-account-b", "pdf", "digest-a", 1)
+            preview("test-account-a", "pdf", "digest-b", 1)
+            self.assertEqual(read.call_count, 3)
+
+    def test_mindmap_can_open_without_fetching_source_excerpts(self):
+        data = {"nodes": [{"source_chunk_ids": ["source"]}]}
+        with patch.object(self.app.mindmap, "get_map", return_value=data), \
+                patch.object(self.app, "_enrich_mindmap_sources", return_value={"enriched": True}) as enrich:
+            self.assertEqual(self.client.get("/api/mindmaps/sample?include_sources=false").json(), data)
+            enrich.assert_not_called()
+            self.assertEqual(self.client.get("/api/mindmaps/sample").json(), {"enriched": True})
+            enrich.assert_called_once_with(data)
+
     def test_legacy_migration_keeps_existing_sources_and_indexes_exact_pages(self):
         zone = self.create_zone("旧索引")
         with pymupdf.open() as pdf:

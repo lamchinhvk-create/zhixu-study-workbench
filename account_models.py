@@ -6,6 +6,7 @@ import binascii
 import json
 import os
 import re
+from urllib.parse import urlsplit
 
 import cloud_db
 import config
@@ -13,8 +14,14 @@ import db
 from llm import AppError, ModelNotConfigured
 
 SETTING = "account_model_v1"
-PROVIDERS = {
-    "api.deepseek.com", "api.openai.com", "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com",
+MODEL_PROVIDER_PRESETS = (
+    ("OpenAI", "https://api.openai.com/v1"),
+    ("Claude（Anthropic）", "https://api.anthropic.com/v1"),
+    ("通义千问（北京）", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+    ("通义千问（新加坡）", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+    ("DeepSeek", "https://api.deepseek.com"),
+)
+PROVIDERS = {urlsplit(url).netloc for _, url in MODEL_PROVIDER_PRESETS} | {
     "api.siliconflow.cn", "api.moonshot.cn", "open.bigmodel.cn", "ark.cn-beijing.volces.com",
 }
 # Accept ordinary DNS names and ASCII path segments used by OpenAI-compatible APIs.
@@ -58,7 +65,8 @@ def metadata() -> dict:
     stored = _read(cloud_db.current_account())
     configured = bool(stored.get("encrypted_key"))
     return {"base_url": stored.get("base_url", ""), "model": stored.get("model", ""),
-            "api_key_configured": configured, "api_key_masked": "****" if configured else ""}
+            "api_key_configured": configured, "api_key_masked": "****" if configured else "",
+            "model_providers": [{"name": name, "base_url": url} for name, url in MODEL_PROVIDER_PRESETS]}
 
 
 def save(data: dict) -> None:
