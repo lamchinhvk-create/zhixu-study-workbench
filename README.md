@@ -8,6 +8,10 @@
 
 技术栈：Python 3.11 · FastAPI · SQLite FTS5 · 单文件前端（无框架/CDN）。规格见 `docs/开发规格与Agent提示词-v3.1.md`。
 
+## 复赛公网账号版
+
+[打开知序工作台](https://zhixu-study-workbench-iota.vercel.app/)。使用受邀账号登录后，可在「设置」管理个人模型配置，在聊天右侧阅读资料和选页提问。账号认证、业务数据和私有资料由 Supabase 提供，FastAPI 部署在 Vercel。配置与验证步骤见 [云端部署说明](docs/cloud-deployment.md)。
+
 ## 1. 安装
 
 ```powershell

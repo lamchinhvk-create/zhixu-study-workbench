@@ -6,19 +6,27 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
+import os
 import re
 import shutil
+import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import Body, FastAPI, File, Form, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from starlette.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
+from starlette.concurrency import run_in_threadpool
 
 import auth
+import account_models
+import cloud_db
+import cloud_files
 import config
 import db
 import llm
@@ -26,6 +34,7 @@ import mindmap
 import notes
 import officedoc
 import paper
+import public_demo
 import quiz
 import rag
 import tree
@@ -54,6 +63,7 @@ ERROR_STATUS = {
     "paper_version_mismatch": 409,
     "paper_check_required": 409,
     "export_not_ready": 409,
+    "account_keys_unavailable": 503,
     "internal_error": 500,
 }
 
@@ -150,14 +160,14 @@ def _retrieval_query(question: str, history: list[dict]) -> str:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     login = app.state.auth = auth.Auth()
-    if login.configured:
+    if not config.CLOUD and login.configured:
         db.prepare_account_stores(login.primary, login.user_ids)
         for user_id in sorted(login.user_ids):
             with config.use_store(config.account_dir(user_id)):
                 initialize_store()
-    elif not login.required:
+    elif not config.CLOUD and not login.required:
         initialize_store()
-    if login.configured or not login.required:
+    if not config.CLOUD and (login.configured or not login.required):
         config.ensure_config_security()
     for key in config.SKILL_FILES:
         llm.load_skill(key)
@@ -174,6 +184,10 @@ def initialize_store() -> None:
 app = FastAPI(title="知序", lifespan=lifespan)
 app.state.auth = auth.Auth()
 
+_VENDOR_DIR = config.WEB_DIR / "vendor"
+if _VENDOR_DIR.is_dir():
+    app.mount("/vendor", StaticFiles(directory=str(_VENDOR_DIR)), name="vendor")
+
 _ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
 _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -184,7 +198,7 @@ _PUBLIC_ROUTES = {
     ("GET", "/"), ("GET", "/api/auth/session"),
     ("POST", "/api/auth/login"), ("POST", "/api/auth/logout"),
 }
-_PRIMARY_ROUTES = {
+_LOCAL_PRIMARY_ROUTES = {
     ("PUT", "/api/settings"), ("POST", "/api/settings/test"), ("POST", "/api/settings/pdf-test"),
 }
 
@@ -199,10 +213,16 @@ def _host_name(value: str) -> str:
 
 
 def _request_guard_error(host: str, origin: str | None, sec_fetch_site: str | None,
-                         content_length: str | None) -> tuple[int, str, str] | None:
-    if _host_name(host) not in _ALLOWED_HOSTS:
+                         content_length: str | None, *,
+                         public_demo_navigation: bool = False) -> tuple[int, str, str] | None:
+    allowed_hosts = set(_ALLOWED_HOSTS)
+    if config.CLOUD:
+        allowed_hosts.update(_host_name(os.environ[key]) for key in (
+            "VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL", "ZHIXU_PUBLIC_HOST",
+        ) if os.environ.get(key))
+    if _host_name(host) not in allowed_hosts:
         return 403, "request_forbidden", "仅允许本机访问。"
-    if (sec_fetch_site or "").lower() == "cross-site":
+    if (sec_fetch_site or "").lower() == "cross-site" and not public_demo_navigation:
         return 403, "request_forbidden", "跨站请求被拒绝。"
     if origin:
         try:
@@ -214,6 +234,8 @@ def _request_guard_error(host: str, origin: str | None, sec_fetch_site: str | No
         length = int(content_length or 0)
     except ValueError:
         length = 0
+    if config.CLOUD and length > config.CLOUD_REQUEST_BYTES:
+        return 413, "invalid_request", "在线接口请求体超过 4MB。"
     if length > config.REQUEST_MAX_BYTES:
         return 413, "invalid_request", "请求体超过 25MB 上限。"
     return None
@@ -234,6 +256,12 @@ class LocalRequestGuard:
 
         request = Request(scope)
         route = (request.method, request.url.path)
+        public_demo_navigation = (
+            config.CLOUD
+            and route in {("GET", "/demo"), ("GET", "/demo/")}
+            and request.headers.get("sec-fetch-mode") == "navigate"
+            and request.headers.get("sec-fetch-dest") == "document"
+        )
 
         async def send_response(message):
             if message["type"] == "http.response.start":
@@ -248,10 +276,15 @@ class LocalRequestGuard:
             request.headers.get("origin"),
             request.headers.get("sec-fetch-site"),
             request.headers.get("content-length"),
+            public_demo_navigation=public_demo_navigation,
         )
         if blocked is not None:
             status, code, message = blocked
             await _auth_error(auth.AuthError(status, code, message))(scope, receive, send_response)
+            return
+
+        if request.url.path in ("/demo", "/demo/") or request.url.path.startswith(("/demo/api/", "/demo/exports/")):
+            await self.public_demo_request(request, scope, receive, send_response)
             return
 
         login = request.app.state.auth
@@ -259,22 +292,82 @@ class LocalRequestGuard:
         try:
             if route == ("GET", "/api/auth/session"):
                 user = await login.user_for(request.cookies.get(auth.COOKIE))
-            elif login.required and route not in _PUBLIC_ROUTES:
+            elif (login.required or config.CLOUD) and route not in _PUBLIC_ROUTES and not (
+                route[0] == "GET" and route[1].startswith("/vendor/katex/")
+            ):
                 if not login.configured:
                     raise auth.not_configured()
                 user = await login.user_for(request.cookies.get(auth.COOKIE))
                 if user is None:
                     raise auth.AuthError(401, "auth_required", "请先登录知序。")
-                if route in _PRIMARY_ROUTES and not user.is_primary:
+                if config.CLOUD and not os.environ.get("ZHIXU_DATABASE_URL"):
+                    raise auth.AuthError(503, "database_not_configured", "在线数据库尚未配置完成。")
+                if config.CLOUD and route == ("POST", "/api/settings/pdf-test"):
+                    raise auth.AuthError(403, "primary_required", "PDF 转换自检仅在本机可用。")
+                if not config.CLOUD and route in _LOCAL_PRIMARY_ROUTES and not user.is_primary:
                     raise auth.AuthError(403, "primary_required", "此设置由主账号管理。")
+            if config.CLOUD and not request.url.path.startswith("/api/auth/"):
+                claimed = (request.headers.get("X-Zhixu-Account-ID") or "").strip()
+                if claimed and (user is None or user.id != claimed):
+                    raise auth.AuthError(401, "auth_session_changed", "登录账号已变化，请刷新页面后重试。")
         except auth.AuthError as exc:
             await _auth_error(exc)(scope, receive, send_response)
             return
         request.state.auth_user = user
+        if config.CLOUD and user is not None:
+            with tempfile.TemporaryDirectory(prefix="zhixu-") as work:
+                with (config.use_store(Path(work)), cloud_db.use_account(user.id),
+                      cloud_files.use_account(user.id, user.access_token)):
+                    config.ensure_dirs()
+                    await self.app(scope, receive, send_response)
+            return
         root = config.account_dir(user.id) if user is not None else None
         # Keep the account bound until the ASGI response stream and file transfer finish.
         with config.use_store(root):
             await self.app(scope, receive, send_response)
+
+    async def public_demo_request(self, request, scope, receive, send):
+        local_demo = not config.CLOUD and os.environ.get("ZHIXU_LOCAL_DEMO") == "1"
+        if not local_demo and (not config.CLOUD or not public_demo.enabled()):
+            await _auth_error(auth.AuthError(503, "demo_unavailable", "公网演示暂不可用。"))(scope, receive, send)
+            return
+        path = request.url.path.removeprefix("/demo") or "/"
+        if path == "/" and request.method == "GET":
+            filename = "index.html" if local_demo else "demo.html"
+            await _frontend_page(filename)(scope, receive, send)
+            return
+        visitor = "local" if local_demo else public_demo.visitor_for(request.cookies.get(public_demo.COOKIE))
+        if path == "/api/auth/session" and request.method == "GET":
+            cookie = None
+            if visitor is None:
+                visitor, cookie = public_demo.create_session()
+                with cloud_db.use_account(visitor):
+                    await run_in_threadpool(public_demo.seed)
+            response = JSONResponse({"mode": "public_demo", "authenticated": True, "cloud": True,
+                                     "user": {"id": visitor}})
+            if cookie:
+                response.set_cookie(public_demo.COOKIE, cookie, max_age=public_demo.TTL, path="/demo",
+                                    httponly=True, secure=True, samesite="strict")
+            await response(scope, receive, send)
+            return
+        if visitor is None:
+            await _auth_error(auth.AuthError(401, "auth_required", "请刷新页面以重新打开演示。"))(scope, receive, send)
+            return
+        if path.startswith(("/api/auth/", "/api/settings")) or path == "/api/documents/upload-url":
+            await _auth_error(auth.AuthError(403, "request_forbidden", "此操作需要使用账号版。"))(scope, receive, send)
+            return
+        token = public_demo.active.set(True)
+        try:
+            demo_scope = {**scope, "path": path, "raw_path": path.encode("utf-8")}
+            if local_demo:
+                await self.app(demo_scope, receive, send)
+                return
+            with (tempfile.TemporaryDirectory(prefix="zhixu-demo-") as work,
+                  config.use_store(Path(work)), cloud_db.use_account(visitor)):
+                config.ensure_dirs()
+                await self.app(demo_scope, receive, send)
+        finally:
+            public_demo.active.reset(token)
 
 
 app.add_middleware(LocalRequestGuard)
@@ -286,6 +379,11 @@ async def _app_error(_: Request, exc: llm.AppError):
         {"error": {"code": exc.code, "message": exc.message}},
         status_code=ERROR_STATUS.get(exc.code, 500),
     )
+
+
+@app.exception_handler(cloud_files.StorageError)
+async def _storage_error(_: Request, exc: cloud_files.StorageError):
+    return _auth_error(auth.AuthError(exc.status, exc.code, exc.message))
 
 
 @app.exception_handler(Exception)
@@ -323,16 +421,20 @@ async def auth_login(request: Request, response: Response):
         token, user = await login.sign_in(email.strip(), password, request.cookies.get(auth.COOKIE))
     except auth.AuthError as exc:
         return _auth_error(exc)
-    response.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_SECONDS, httponly=True,
-                        samesite="strict", secure=request.url.scheme == "https")
+    response.set_cookie(auth.COOKIE, token, max_age=user.session_seconds, httponly=True,
+                        samesite="strict", secure=config.CLOUD or request.url.scheme == "https")
     return login.status(user)
 
 
 @app.post("/api/auth/logout")
 async def auth_logout(request: Request, response: Response):
     login = request.app.state.auth
-    login.sign_out(request.cookies.get(auth.COOKIE))
-    response.delete_cookie(auth.COOKIE, httponly=True, samesite="strict", secure=request.url.scheme == "https")
+    try:
+        await login.sign_out(request.cookies.get(auth.COOKIE))
+    except auth.AuthError as exc:
+        return _auth_error(exc)
+    response.delete_cookie(auth.COOKIE, httponly=True, samesite="strict",
+                           secure=config.CLOUD or request.url.scheme == "https")
     return login.status()
 
 
@@ -347,14 +449,23 @@ def health():
         "ok": True,
         "model_configured": configured,
         "pdf_engine": _pdf_engine_now(),
-        "fts5": True,
+        "fts5": not config.CLOUD,
+        "cloud": config.CLOUD,
+        "public_demo": public_demo.active.get(),
     }
 
 
 @app.get("/api/settings")
 def get_settings():
-    cfg = config.load_config()
     usage = [_row(r) for r in db.q("SELECT * FROM usage_logs ORDER BY created_at DESC LIMIT 20")]
+    if config.CLOUD:
+        return {
+            **account_models.metadata(),
+            "cloud": True,
+            "pdf_engine": _pdf_engine_now(),
+            "usage": usage,
+        }
+    cfg = config.load_config()
     return {
         "base_url": cfg["base_url"],
         "model": cfg["model"],
@@ -365,8 +476,11 @@ def get_settings():
 
 
 @app.put("/api/settings")
-def put_settings(payload: dict | None = Body(default=None)):
+def put_settings(payload: object = Body(default=None)):
     data = _body(payload)
+    if config.CLOUD:
+        account_models.save(data)
+        return {"ok": True}
     base_url = data.get("base_url")
     model = data.get("model")
     api_key = data.get("api_key")
@@ -501,6 +615,9 @@ async def upload_document(
     zone_id: str = Form(...),
     node_id: str = Form(""),
 ):
+    guest = public_demo.active.get()
+    if config.CLOUD and not guest:
+        raise llm.AppError("invalid_request", "在线资料请使用直传入口。")
     if not db.q1("SELECT id FROM zones WHERE id = ?", (zone_id,)):
         raise llm.AppError("zone_not_found", "知识区不存在。")
     node_id = node_id.strip() or None
@@ -509,6 +626,8 @@ async def upload_document(
     if ext not in config.SUPPORTED_DOC_EXTS:
         raise llm.AppError("document_unsupported", f"不支持的资料格式：{ext or '未知'}。")
     content = await file.read()
+    if guest and len(content) > public_demo.MAX_FILE_BYTES:
+        raise llm.AppError("document_too_large", "演示版单份资料最多 3.9 MB。")
     if len(content) > config.UPLOAD_MAX_BYTES:
         raise llm.AppError("document_too_large", "文件超过 20MB 上限。")
     sha = hashlib.sha256(content).hexdigest()
@@ -517,12 +636,18 @@ async def upload_document(
         raise llm.AppError("duplicate_document", "该知识区已存在相同内容的资料。")
     doc_id = db.new_id()
     saved = config.upload_dir() / f"{doc_id}{ext}"
+    if guest and config.CLOUD:
+        cloud_files.put(f"uploads/{saved.name}", content)
     saved.write_bytes(content)
     db.x(
         "INSERT INTO documents (id, zone_id, node_id, filename, ext, size, sha256, status, created_at)"
         " VALUES (?,?,?,?,?,?,?,?,?)",
         (doc_id, zone_id, node_id, file.filename or f"未命名{ext}", ext, len(content), sha, "parsing", db.now()),
     )
+    return _index_upload(doc_id)
+
+
+def _index_upload(doc_id: str) -> dict:
     try:
         result = rag.parse_and_index(doc_id)
         return {
@@ -546,6 +671,70 @@ async def upload_document(
             "quality": 0.0,
             "quality_note": quality_note,
         }
+
+
+@app.post("/api/documents/upload-url")
+def issue_document_upload(payload: dict | None = Body(default=None)):
+    if not config.CLOUD:
+        raise llm.AppError("invalid_request", "本机资料请使用普通上传入口。")
+    data = _body(payload)
+    zone_id, node_id, filename, size = (data.get(key) for key in ("zone_id", "node_id", "filename", "size"))
+    if (not isinstance(zone_id, str) or (node_id is not None and not isinstance(node_id, str))
+            or not isinstance(filename, str) or not 1 <= len(filename) <= 255 or "\0" in filename):
+        raise llm.AppError("invalid_request", "资料名称或所属知识区无效。")
+    if type(size) is not int or not 0 < size <= config.UPLOAD_MAX_BYTES:
+        raise llm.AppError("document_too_large", "请选择非空且不超过 20MB 的资料。")
+    if not db.q1("SELECT id FROM zones WHERE id = ?", (zone_id,)):
+        raise llm.AppError("zone_not_found", "知识区不存在。")
+    node_id = (node_id or "").strip() or None
+    tree.ensure_zone_node(zone_id, node_id)
+    ext = _ext(filename)
+    if ext not in config.SUPPORTED_DOC_EXTS:
+        raise llm.AppError("document_unsupported", "不支持的资料格式。")
+    doc_id = db.new_id()
+    upload = cloud_files.signed_upload(f"uploads/{doc_id}{ext}")
+    db.x(
+        "INSERT INTO documents (id, zone_id, node_id, filename, ext, size, sha256, status, created_at)"
+        " VALUES (?,?,?,?,?,?,?,?,?)",
+        (doc_id, zone_id, node_id, filename, ext, size, "", "uploading", db.now()),
+    )
+    return {"document_id": doc_id, **upload}
+
+
+@app.post("/api/documents/{document_id}/complete-upload")
+def complete_document_upload(document_id: str):
+    if not config.CLOUD:
+        raise llm.AppError("invalid_request", "本机资料无需确认直传。")
+    duplicate = False
+    with db.connect() as conn:
+        row = conn.execute("SELECT * FROM documents WHERE id = ? FOR UPDATE", (document_id,)).fetchone()
+        if not row:
+            raise llm.AppError("document_not_found", "资料不存在。")
+        if row["status"] != "uploading":
+            return {"document_id": document_id, **{key: row[key] for key in
+                    ("status", "warning", "quality", "quality_note")}}
+        key = f"uploads/{document_id}{row['ext']}"
+        try:
+            content = cloud_files.read(key)
+        except FileNotFoundError as exc:
+            raise llm.AppError("invalid_request", "文件尚未上传完成。") from exc
+        if len(content) != row["size"]:
+            raise llm.AppError("invalid_request", "上传文件长度与申请不一致，请删除后重传。")
+        digest = hashlib.sha256(content).hexdigest()
+        conn.execute("SELECT id FROM zones WHERE id = ? FOR UPDATE", (row["zone_id"],))
+        duplicate = conn.execute(
+            "SELECT id FROM documents WHERE zone_id = ? AND sha256 = ?", (row["zone_id"], digest),
+        ).fetchone() is not None
+        if duplicate:
+            cloud_files.remove(key)
+            conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
+        else:
+            (config.upload_dir() / f"{document_id}{row['ext']}").write_bytes(content)
+            conn.execute("UPDATE documents SET sha256 = ?, status = 'parsing' WHERE id = ?",
+                         (digest, document_id))
+    if duplicate:
+        raise llm.AppError("duplicate_document", "该知识区已存在相同内容的资料。")
+    return _index_upload(document_id)
 
 
 @app.get("/api/documents")
@@ -582,8 +771,13 @@ def move_document_node(document_id: str, payload: dict | None = Body(default=Non
 
 @app.post("/api/documents/{document_id}/reindex")
 def reindex_document(document_id: str):
-    if not db.q1("SELECT id FROM documents WHERE id = ?", (document_id,)):
+    row = db.q1("SELECT id, ext, status FROM documents WHERE id = ?", (document_id,))
+    if not row:
         raise llm.AppError("invalid_request", "资料不存在。")
+    if config.CLOUD:
+        if row["status"] == "uploading":
+            return complete_document_upload(document_id)
+        _cloud_materialize(document_id, row["ext"])
     result = rag.reindex(document_id)
     return {"status": result["status"], "chunk_count": result.get("chunk_count") or 0}
 
@@ -593,6 +787,8 @@ def delete_document(document_id: str):
     row = db.q1("SELECT * FROM documents WHERE id = ?", (document_id,))
     if not row:
         raise llm.AppError("invalid_request", "资料不存在。")
+    if config.CLOUD:
+        cloud_files.remove(f"uploads/{document_id}{row['ext']}")
     rag.delete_document_data(document_id)
     saved = config.upload_dir() / f"{document_id}{row['ext']}"
     if saved.exists():
@@ -610,6 +806,16 @@ def _conversation(conversation_id: str):
     return row
 
 
+def _cloud_materialize(document_id: str, ext: str) -> Path:
+    filename = f"{document_id}{ext}"
+    target = config.upload_dir() / filename
+    try:
+        target.write_bytes(cloud_files.read(f"uploads/{filename}"))
+    except FileNotFoundError as exc:
+        raise llm.AppError("document_not_found", "云端原件不存在。") from exc
+    return target
+
+
 def _scoped_preview_document(conversation_id: str, document_id: str) -> tuple[dict, Path]:
     conversation = _conversation(conversation_id)
     zone_id = conversation["zone_id"]
@@ -617,30 +823,51 @@ def _scoped_preview_document(conversation_id: str, document_id: str) -> tuple[di
     row = db.q1("SELECT * FROM documents WHERE id = ? AND zone_id = ?", (document_id, zone_id))
     if row and row["ext"] in rag.PAGE_PREVIEW_EXTS and (allowed_ids is None or document_id in allowed_ids):
         path = config.upload_dir() / f"{row['id']}{row['ext']}"
-        if path.is_file():
+        if config.CLOUD or path.is_file():
             return dict(row), path
     raise llm.AppError("document_not_found", "当前会话范围内找不到此资料。")
+
+
+def _scoped_preview_page(conversation_id: str, document_id: str, page_number: int) -> tuple[dict, Path]:
+    document, path = _scoped_preview_document(conversation_id, document_id)
+    if not 1 <= page_number <= (document["page_count"] or 0):
+        raise llm.AppError("page_not_found", "原文件中没有这页。")
+    return document, path
 
 
 @app.get("/api/conversations/{conversation_id}/documents/{document_id}/original")
 def download_source_document(conversation_id: str, document_id: str):
     document, path = _scoped_preview_document(conversation_id, document_id)
+    if config.CLOUD and public_demo.active.get():
+        path = _cloud_materialize(document_id, document["ext"])
+    elif config.CLOUD:
+        try:
+            return RedirectResponse(cloud_files.signed_download(f"uploads/{path.name}", document["filename"]))
+        except FileNotFoundError as exc:
+            raise llm.AppError("document_not_found", "云端原件不存在。") from exc
     return FileResponse(path, filename=document["filename"])
 
 
 @app.get("/api/conversations/{conversation_id}/documents/{document_id}/pages/{page_number}/preview")
 def preview_source_page(conversation_id: str, document_id: str, page_number: int):
-    document, path = _scoped_preview_document(conversation_id, document_id)
-    if not 1 <= page_number <= (document["page_count"] or 0):
-        raise llm.AppError("page_not_found", "原文件中没有这页。")
+    document, path = _scoped_preview_page(conversation_id, document_id, page_number)
     if document["ext"] == ".pptx":
         image = officedoc.pptx_slide_preview(path, page_number)
     else:
+        if config.CLOUD:
+            path = _cloud_materialize(document_id, document["ext"])
         try:
             image = rag.pdf_page_preview(path, page_number)
         except (OSError, RuntimeError) as exc:
             raise llm.AppError("page_preview_unavailable", "无法预览 PDF。请打开原文件查看。") from exc
     return Response(image, media_type="image/png")
+
+
+@app.get("/api/conversations/{conversation_id}/documents/{document_id}/pages/{page_number}/text")
+def preview_source_page_text(conversation_id: str, document_id: str, page_number: int):
+    document, _ = _scoped_preview_page(conversation_id, document_id, page_number)
+    items = rag.page_items(document, page_number)
+    return {"text": "\n\n".join(item["text"] for item in items)}
 
 
 @app.get("/api/conversations")
@@ -818,9 +1045,18 @@ def chat(payload: dict | None = Body(default=None), stream: bool = False):
         raise llm.AppError("invalid_request", "问题长度不能超过 4000 字。")
     conv = _conversation(conversation_id)
     zone_id = conv["zone_id"]
-    document_ids = tree.scope_document_ids(zone_id, conv["node_id"])
     history = _recent_chat_history(conversation_id)
-    retrieval_query = _retrieval_query(question, history)
+    if "source_document_id" in data or "source_page" in data:
+        document_id, page = data.get("source_document_id"), data.get("source_page")
+        if not isinstance(document_id, str) or not document_id.strip() or type(page) is not int:
+            raise llm.AppError("invalid_request", "请同时指定有效的资料和页码。")
+        document, _ = _scoped_preview_page(conversation_id, document_id, page)
+        items = rag.page_items(document, page, limit=config.RETRIEVE_FINAL)
+        if not items:
+            raise llm.AppError("invalid_request", "这页没有可供问答的文本，请切换页面或取消本页提问。")
+    else:
+        document_ids = tree.scope_document_ids(zone_id, conv["node_id"])
+        items = rag.retrieve(zone_id, _retrieval_query(question, history), document_ids=document_ids)
 
     user_count = db.q1(
         "SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ? AND role = 'user'",
@@ -828,7 +1064,6 @@ def chat(payload: dict | None = Body(default=None), stream: bool = False):
     )["c"]
     if user_count == 0:
         db.x("UPDATE conversations SET title = ? WHERE id = ?", (question[:20], conversation_id))
-    items = rag.retrieve(zone_id, retrieval_query, document_ids=document_ids)
     pages = _retrieved_pages(items)
     user_id = _insert_message(conversation_id, "user", question, "answered", retrieved_pages=pages)
     if stream:
@@ -872,14 +1107,23 @@ def _answer_chat(conversation_id: str, zone_id: str, question: str, history: lis
             "status 填 general_knowledge，citations 填空数组。正文直接开始讲解，来源提示由网站添加。"
             "不要把对话历史当成课件依据，也不要添加课件引用。以下是空证据包："
         )
-    obj, usage = llm.chat_json(
-        "rag",
-        _history_user_content(question, history),
-        kind="chat",
-        system_extra=instructions + "\n" + json.dumps(evidence_pack, ensure_ascii=False),
-        max_tokens=config.CHAT_MAX_TOKENS,
-        temperature=config.CHAT_TEMPERATURE,
-    )
+    if public_demo.active.get():
+        hits = list(mapping.items())[:3]
+        extracts = "\n\n".join(f"[{key}] {rag.snippet(item['text'], 330)}" for key, item in hits)
+        obj = {"status": "answered" if hits else "insufficient_evidence",
+               "answer": "演示版检索摘录\n\n" + extracts if hits else
+               "暂未找到匹配资料。可试试搜索“梯度下降”或“学习率”。",
+               "citations": [key for key, _ in hits]}
+        usage = {}
+    else:
+        obj, usage = llm.chat_json(
+            "rag",
+            _history_user_content(question, history),
+            kind="chat",
+            system_extra=instructions + "\n" + json.dumps(evidence_pack, ensure_ascii=False),
+            max_tokens=config.CHAT_MAX_TOKENS,
+            temperature=config.CHAT_TEMPERATURE,
+        )
     status = obj.get("status")
     allowed_statuses = ("answered", "partial", "insufficient_evidence", "needs_parse", "blocked_scope")
     if not mapping:
@@ -897,7 +1141,7 @@ def _answer_chat(conversation_id: str, zone_id: str, question: str, history: lis
     raw_citations = obj.get("citations")
     valid_ids = [cid for cid in (raw_citations if isinstance(raw_citations, list) else [])
                  if isinstance(cid, str) and cid in mapping]
-    if not mapping:
+    if not mapping and not public_demo.active.get():
         status = "general_knowledge"
         answer = f"{GENERAL_KNOWLEDGE_NOTE}\n\n{answer}"
     elif status == "answered" and not valid_ids:
@@ -1014,14 +1258,18 @@ def export_mindmap_pdf(file: UploadFile = File(...)):
     if content[:8] != b"\x89PNG\r\n\x1a\n":
         raise llm.AppError("invalid_request", "仅支持 PNG 图片导出 PDF。")
     try:
-        import fitz
-        with rag.PDF_LOCK, fitz.open(stream=content, filetype="png") as src, fitz.open() as doc:
-            pix = src[0].get_pixmap()
-            page = doc.new_page(width=pix.width * 0.5, height=pix.height * 0.5)
-            page.insert_image(page.rect, stream=content)
-            pdf = doc.tobytes()
+        from PIL import Image
+        output = io.BytesIO()
+        with Image.open(io.BytesIO(content)) as source:
+            image = source.convert("RGBA")
+            page = Image.new("RGB", image.size, "white")
+            page.paste(image, mask=image.getchannel("A"))
+            page.save(output, format="PDF", resolution=144)
+        pdf = output.getvalue()
     except Exception as exc:  # noqa: BLE001
         raise llm.AppError("internal_error", f"PDF 导出失败：{exc.__class__.__name__}")
+    if config.CLOUD and len(pdf) > config.CLOUD_REQUEST_BYTES:
+        raise llm.AppError("document_too_large", "生成的导图 PDF 超过在线下载上限。")
     return Response(
         content=pdf,
         media_type="application/pdf",
@@ -1088,10 +1336,18 @@ def get_quiz(quiz_id: str):
 @app.post("/api/quizzes/{quiz_id}/export")
 def export_quiz(quiz_id: str):
     result = quiz.export_student(quiz_id)
+    if config.CLOUD:
+        path = Path(result["docx"])
+        cloud_files.put(f"exports/{path.name}", path.read_bytes())
     return {"docx": _url(result.get("docx")), "pdf": _url(result.get("pdf"))}
 
 
 # ---------- 27-29 论文 ----------
+
+@app.get("/api/papers/profiles")
+def list_paper_profiles():
+    return paper.list_profiles()
+
 
 @app.post("/api/papers")
 async def upload_paper(file: UploadFile = File(...)):
@@ -1099,12 +1355,21 @@ async def upload_paper(file: UploadFile = File(...)):
     if ext != ".docx":
         raise llm.AppError("document_unsupported", "论文只支持 .docx 文件。")
     content = await file.read()
+    if config.CLOUD and len(content) > config.CLOUD_PAPER_BYTES:
+        raise llm.AppError("document_too_large", "在线论文上传上限为 3.9MB。")
     if len(content) > config.PAPER_MAX_BYTES:
         raise llm.AppError("document_too_large", "论文文件超过 20MB 上限。")
     sha = hashlib.sha256(content).hexdigest()
     saved = config.upload_dir() / f"paper-{db.new_id()}.docx"
     saved.write_bytes(content)
-    job = paper.create_job(file.filename or "论文.docx", str(saved), sha)
+    if config.CLOUD:
+        cloud_files.put(f"uploads/{saved.name}", content)
+    try:
+        job = paper.create_job(file.filename or "论文.docx", str(saved), sha)
+    except Exception:
+        if config.CLOUD:
+            cloud_files.remove(f"uploads/{saved.name}")
+        raise
     return {"paper_id": job["paper_id"], "filename": job["filename"], "sha256": job["sha256"]}
 
 
@@ -1112,12 +1377,20 @@ async def upload_paper(file: UploadFile = File(...)):
 def check_paper(paper_id: str, payload: dict | None = Body(default=None)):
     data = _body(payload)
     profile_mode = data.get("profile_mode") or "builtin"
+    profile_id = data.get("profile_id")
     profile_json = data.get("profile_json")
     if profile_mode not in {"builtin", "upload"}:
         raise llm.AppError("invalid_request", "profile_mode 只能是 builtin 或 upload。")
+    if profile_id is not None and not isinstance(profile_id, str):
+        raise llm.AppError("invalid_request", "profile_id 必须是字符串。")
     if profile_mode == "upload" and not isinstance(profile_json, dict):
         raise llm.AppError("invalid_request", "上传模板时 profile_json 必须是对象。")
-    return paper.check(paper_id, profile_mode, profile_json if isinstance(profile_json, dict) else None)
+    return paper.check(
+        paper_id,
+        profile_mode,
+        profile_json if isinstance(profile_json, dict) else None,
+        profile_id=profile_id,
+    )
 
 
 @app.post("/api/papers/{paper_id}/execute")
@@ -1144,11 +1417,22 @@ def usage(limit: int = 50):
 def clear_data(payload: dict | None = Body(default=None)):
     if _body(payload).get("confirm") != "CLEAR":
         raise llm.AppError("invalid_request", "请输入 CLEAR 确认清空。")
-    for table in ("citations", "messages", "conversations", "mindmap_nodes", "mindmaps",
+    if config.CLOUD:
+        for row in db.q("SELECT id, ext FROM documents"):
+            cloud_files.remove(f"uploads/{row['id']}{row['ext']}")
+        for row in db.q("SELECT original_path, corrected_docx FROM paper_jobs"):
+            cloud_files.remove(f"uploads/{Path(row['original_path']).name}")
+            if row["corrected_docx"]:
+                cloud_files.remove(f"exports/{Path(row['corrected_docx']).name}")
+        for row in db.q("SELECT id FROM quizzes"):
+            cloud_files.remove(f"exports/{row['id']}_student.docx")
+    with db.connect() as conn:
+        if not config.CLOUD:
+            conn.execute("DELETE FROM chunks_fts")
+        for table in ("citations", "messages", "conversations", "mindmap_nodes", "mindmaps",
                   "quiz_questions", "quizzes", "scholar_notes", "chunks", "chunk_source_snapshots",
-                  "documents", "knowledge_nodes", "zones", "paper_jobs", "usage_logs", "settings"):
-        db.x(f"DELETE FROM {table}")
-    db.x("DELETE FROM chunks_fts")
+                      "documents", "knowledge_nodes", "zones", "paper_jobs", "usage_logs"):
+            conn.execute(f"DELETE FROM {table}")
     for directory in (config.upload_dir(), config.export_dir(), config.tmp_dir()):
         if directory.exists():
             for item in directory.iterdir():
@@ -1166,10 +1450,14 @@ def clear_data(payload: dict | None = Body(default=None)):
 
 @app.get("/")
 def index():
-    page = config.WEB_DIR / "index.html"
+    return _frontend_page("index.html")
+
+
+def _frontend_page(filename: str):
+    page = config.WEB_DIR / filename
     if not page.exists():
         return JSONResponse(
-            {"error": {"code": "internal_error", "message": "前端页面尚未生成（web/index.html）。"}},
+            {"error": {"code": "internal_error", "message": f"前端页面尚未生成（web/{filename}）。"}},
             status_code=500,
         )
     return FileResponse(page, media_type="text/html; charset=utf-8")
@@ -1181,6 +1469,16 @@ def export_file(name: str):
     if safe != name or safe in ("", ".", "..") or ":" in safe:
         raise llm.AppError("invalid_request", "非法文件名。")
     target = config.export_dir() / safe
+    if config.CLOUD and public_demo.active.get():
+        try:
+            target.write_bytes(cloud_files.read(f"exports/{safe}"))
+        except FileNotFoundError as exc:
+            raise llm.AppError("export_not_ready", "导出文件不存在或尚未生成。") from exc
+    elif config.CLOUD:
+        try:
+            return RedirectResponse(cloud_files.signed_download(f"exports/{safe}", safe))
+        except FileNotFoundError as exc:
+            raise llm.AppError("export_not_ready", "导出文件不存在或尚未生成。") from exc
     if not target.is_file() or target.is_symlink():
         raise llm.AppError("export_not_ready", "导出文件不存在或尚未生成。")
     return FileResponse(target)

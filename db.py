@@ -231,6 +231,9 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
 
 
 def connect() -> sqlite3.Connection:
+    if config.CLOUD:
+        import cloud_db
+        return cloud_db.connect()
     config.ensure_dirs()
     conn = sqlite3.connect(config.db_path(), timeout=30)
     conn.row_factory = sqlite3.Row

@@ -1,0 +1,190 @@
+{
+  "profile_id": "economics-mgmt-thesis-v1",
+  "profile_version": "1.0.0",
+  "display_name": "经管/社科实证学位论文范式（问题—原因—对策）",
+  "description": "依据《高校学位论文范式与通用架构》逻辑 B 及经管案例核验：A4 四边 25.4 mm，三号黑体章居中、四号/小四节标题，正文小四宋体 1.5 倍行距首行 2 字符，关键词 3–5 个。",
+  "authority": "discipline_paradigm",
+  "school_compliance_claim": false,
+  "language": "zh-CN",
+  "document_type": "economics_management_thesis",
+  "source_documents": [
+    "01_高校学位论文范式与通用架构.md（逻辑 B）",
+    "03_样例结构核验.md（样例 4/8）"
+  ],
+  "page": {
+    "size": "A4",
+    "orientation": "portrait",
+    "margins_mm": {
+      "top": 25.4,
+      "bottom": 25.4,
+      "left": 25.4,
+      "right": 25.4
+    }
+  },
+  "styles": {
+    "title": {
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Times New Roman"
+      },
+      "font_size_pt": 20,
+      "bold": true,
+      "alignment": "center",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.5
+      },
+      "space_before_pt": 0,
+      "space_after_pt": 12
+    },
+    "body": {
+      "font": {
+        "east_asian": "宋体",
+        "latin": "Times New Roman"
+      },
+      "font_size_pt": 12,
+      "bold": false,
+      "alignment": "justify",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 2
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.5
+      },
+      "space_before_pt": 0,
+      "space_after_pt": 0
+    },
+    "heading1": {
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Times New Roman"
+      },
+      "font_size_pt": 16,
+      "bold": true,
+      "alignment": "center",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.5
+      },
+      "space_before_pt": 12,
+      "space_after_pt": 12,
+      "keep_with_next": true
+    },
+    "heading2": {
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Times New Roman"
+      },
+      "font_size_pt": 14,
+      "bold": true,
+      "alignment": "left",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.5
+      },
+      "space_before_pt": 6,
+      "space_after_pt": 6,
+      "keep_with_next": true
+    },
+    "heading3": {
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Times New Roman"
+      },
+      "font_size_pt": 12,
+      "bold": true,
+      "alignment": "left",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.5
+      },
+      "space_before_pt": 6,
+      "space_after_pt": 0,
+      "keep_with_next": true
+    },
+    "caption": {
+      "font": {
+        "east_asian": "宋体",
+        "latin": "Times New Roman"
+      },
+      "font_size_pt": 10.5,
+      "bold": false,
+      "alignment": "center",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.0
+      },
+      "space_before_pt": 3,
+      "space_after_pt": 3
+    }
+  },
+  "structure": {
+    "schema_version": "1.0",
+    "document_type": "economics_management_thesis",
+    "outline_hint": "第1章 绪论 → 第2章 理论基础与文献综述 → 第3章 研究假设与设计 → 第4章 实证结果/案例分析 → 第5章 结论与对策建议",
+    "keywords": {
+      "min": 3,
+      "max": 5
+    },
+    "page_numbering": {
+      "field": "PAGE",
+      "alignment": "center",
+      "font_east_asian": "宋体",
+      "font_latin": "Times New Roman",
+      "font_size_pt": 10.5
+    }
+  },
+  "preserve": [
+    "text",
+    "math_objects",
+    "citations",
+    "bookmarks",
+    "fields",
+    "footnotes",
+    "images",
+    "tables",
+    "section_breaks",
+    "inline_emphasis",
+    "hyperlinks",
+    "headers"
+  ],
+  "undefined_rules": [
+    "school_cover",
+    "header_footer_content",
+    "english_abstract",
+    "author_affiliation",
+    "funding_acknowledgement",
+    "citation_style_enforcement",
+    "figure_table_source_format",
+    "appendix_format"
+  ],
+  "output_policy": {
+    "preserve_original": true,
+    "require_structure_check": true,
+    "require_check_before_correct": true,
+    "require_visual_check_for_verified_layout": true,
+    "never_overwrite_original": true
+  }
+}

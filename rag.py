@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import logging
 import re
 import sqlite3
@@ -295,7 +296,7 @@ def _resolve_upload_path(document_id: str, ext: str) -> Path:
 
 
 # ---------------------------------------------------------------------------
-# OCR（rapidocr-onnxruntime，延迟导入：避免未安装依赖时模块导入失败）
+# OCR（延迟加载 RapidOCR 的 ONNX 模型）
 # ---------------------------------------------------------------------------
 
 _ocr_engine = None
@@ -305,7 +306,7 @@ def _get_ocr_engine():
     global _ocr_engine
     if _ocr_engine is None:
         try:
-            from rapidocr_onnxruntime import RapidOCR
+            from rapidocr import RapidOCR
         except ImportError as exc:  # pragma: no cover - 依赖缺失时由 parse 失败兜底
             raise llm.AppError("document_parse_failed", f"OCR 组件不可用：{exc}") from exc
         try:
@@ -315,23 +316,6 @@ def _get_ocr_engine():
     return _ocr_engine
 
 
-def _ocr_result_to_text(result) -> str:
-    """把 rapidocr 结果（[[box, text, score], ...]）拼成文本。"""
-    if not result:
-        return ""
-    lines: list[str] = []
-    for item in result:
-        text = ""
-        if isinstance(item, (list, tuple)) and len(item) >= 2:
-            text = item[1]
-        elif isinstance(item, dict):
-            text = item.get("txt") or item.get("text") or ""
-        text = str(text or "").strip()
-        if text:
-            lines.append(text)
-    return "\n".join(lines).strip()
-
-
 def _ocr_image_file(image_path: Path) -> str:
     """对图片文件做 OCR；结果为空返回空串。"""
     engine = _get_ocr_engine()
@@ -339,52 +323,38 @@ def _ocr_image_file(image_path: Path) -> str:
         output = engine(str(image_path))
     except Exception as exc:
         raise llm.AppError("document_parse_failed", f"OCR 识别失败：{exc}") from exc
-    result = output[0] if isinstance(output, tuple) else output
-    return _ocr_result_to_text(result)
-
-
-def _pixmap_png_bytes(page) -> bytes:
-    """PDF 页按 200dpi 渲染为 PNG 字节。"""
-    try:
-        pix = page.get_pixmap(dpi=200)
-    except TypeError:  # 旧版 PyMuPDF 无 dpi 参数
-        pix = page.get_pixmap(matrix=_fitz().Matrix(200 / 72, 200 / 72))
-    return pix.tobytes("png")
+    return "\n".join(line.strip() for line in (output.txts or ()) if line.strip())
 
 
 def _ocr_pdf_page(page) -> str:
     """渲染 PDF 页到临时 PNG → OCR → 清理临时文件。"""
     config.ensure_dirs()
-    fd, tmp_name = tempfile.mkstemp(prefix="ocr_", suffix=".png", dir=config.tmp_dir())
-    tmp_path = Path(tmp_name)
-    try:
-        with open(fd, "wb") as handle:
-            handle.write(_pixmap_png_bytes(page))
-        return _ocr_image_file(tmp_path)
-    finally:
+    with tempfile.TemporaryDirectory(prefix="ocr-", dir=config.tmp_dir()) as directory:
+        path = Path(directory) / "page.png"
+        bitmap = page.render(scale=min(200 / 72, 3000 / max(page.get_size())))
         try:
-            tmp_path.unlink()
-        except OSError:
-            pass
-
-
-def _fitz():
-    """延迟导入 PyMuPDF；新旧包名兼容。"""
-    try:
-        import pymupdf as fitz  # PyMuPDF >= 1.24 推荐
-    except ImportError:  # pragma: no cover
-        import fitz  # type: ignore
-    return fitz
+            bitmap.to_pil().save(path, format="PNG")
+        finally:
+            bitmap.close()
+        return _ocr_image_file(path)
 
 
 def pdf_page_preview(path: Path, page_number: int) -> bytes:
-    fitz = _fitz()
-    with PDF_LOCK, fitz.open(str(path)) as document:
-        if not 1 <= page_number <= document.page_count:
+    import pypdfium2
+
+    with PDF_LOCK, pypdfium2.PdfDocument(path) as document:
+        if not 1 <= page_number <= len(document):
             raise llm.AppError("page_not_found", "原文件中没有这页。")
         page = document[page_number - 1]
-        zoom = min(2.5, 1440 / max(page.rect.width, page.rect.height))
-        return page.get_pixmap(matrix=fitz.Matrix(zoom, zoom)).tobytes("png")
+        max_side = 1120 if config.CLOUD else 1440
+        zoom = min(2.5, max_side / max(page.get_size()))
+        bitmap = page.render(scale=zoom)
+        try:
+            output = io.BytesIO()
+            bitmap.to_pil().save(output, format="PNG")
+            return output.getvalue()
+        finally:
+            bitmap.close()
 
 
 # ---------------------------------------------------------------------------
@@ -575,17 +545,23 @@ def _parse_pdf(path: Path) -> dict:
 
 
 def _read_pdf(path: Path) -> dict:
-    fitz = _fitz()
+    import pypdfium2
+
     try:
-        document = fitz.open(str(path))
+        document = pypdfium2.PdfDocument(path)
     except Exception as exc:
         raise llm.AppError("document_parse_failed", f"PDF 打开失败：{exc}") from exc
     try:
-        page_count = int(document.page_count or 0)
+        page_count = len(document)
         pages: list[str] = []
         total_chars = 0
         for page in document:
-            text = page.get_text("text") or ""
+            text_page = page.get_textpage()
+            try:
+                text = (text_page.get_text_bounded() or "").replace("\r\n", "\n")
+            finally:
+                text_page.close()
+                page.close()
             pages.append(text)
             total_chars += len(text.strip())
 
@@ -594,10 +570,11 @@ def _read_pdf(path: Path) -> dict:
             # 扫描件：200dpi 渲染 + OCR，最多前 OCR_MAX_PAGES 页
             limit = min(page_count, int(config.OCR_MAX_PAGES))
             for index in range(limit):
-                ocr_text = _ocr_pdf_page(document.load_page(index))
-                pages[index] = ocr_text
-                if not ocr_text.strip():
-                    pages[index] = ""
+                page = document[index]
+                try:
+                    pages[index] = _ocr_pdf_page(page)
+                finally:
+                    page.close()
             if page_count > limit:
                 pages = pages[:limit]
                 warning = WARNING_OCR_PAGE_LIMIT
@@ -778,8 +755,9 @@ def _index_parsed_document(document: dict, parsed: dict, *, preserve_sources: bo
     with db.connect() as conn:
         if preserve_sources:
             conn.execute(
-                "INSERT OR IGNORE INTO chunk_source_snapshots (id, document_id, heading_path, page, text, text_sha256)"
-                " SELECT id, document_id, heading_path, page, text, text_sha256 FROM chunks WHERE document_id = ?",
+                "INSERT INTO chunk_source_snapshots (id, document_id, heading_path, page, text, text_sha256)"
+                " SELECT id, document_id, heading_path, page, text, text_sha256 FROM chunks WHERE document_id = ?"
+                " ON CONFLICT (id) DO NOTHING",
                 (document["id"],),
             )
         _delete_chunks(conn, document["id"])
@@ -879,6 +857,17 @@ def retrieve(zone_id: str, query: str, top_k: int | None = None, final: int | No
     if candidate_limit <= 0 or final_limit <= 0:
         return []
 
+    rank = "bm25(chunks_fts)"
+    match = "chunks_fts MATCH ?"
+    params: list = [_fts_query(fts_terms), zone_id]
+    query_join = ""
+    if config.CLOUD:
+        rank = "-ts_rank(chunks_fts.search_vector, search.query)"
+        match = "chunks_fts.search_vector @@ search.query"
+        tokens = [_bigram_text(term) for term in fts_terms]
+        terms_sql = " || ".join("phraseto_tsquery('simple', ?)" for _ in tokens)
+        query_join = f" CROSS JOIN (SELECT {terms_sql} AS query) AS search"
+        params = [*tokens, zone_id]
     sql = (
         "SELECT chunks.id AS chunk_id, chunks.document_id AS document_id,"
         " chunks.heading_path AS heading_path, chunks.page AS page,"
@@ -886,13 +875,12 @@ def retrieve(zone_id: str, query: str, top_k: int | None = None, final: int | No
         " documents.filename AS filename, documents.sha256 AS document_sha256,"
         " documents.ext, documents.page_index_version,"
         " documents.quality AS doc_quality,"
-        " bm25(chunks_fts) AS rank"
+        f" {rank} AS rank"
         " FROM chunks_fts"
         " JOIN chunks ON chunks.id = chunks_fts.chunk_id"
         " JOIN documents ON documents.id = chunks.document_id"
-        " WHERE chunks_fts MATCH ? AND chunks.zone_id = ?"
+        f"{query_join} WHERE {match} AND chunks.zone_id = ?"
     )
-    params: list = [_fts_query(fts_terms), zone_id]
     if document_ids is not None:
         placeholders = ",".join("?" for _ in document_ids)
         sql += f" AND chunks.document_id IN ({placeholders})"
@@ -963,6 +951,22 @@ def retrieve(zone_id: str, query: str, top_k: int | None = None, final: int | No
 # ---------------------------------------------------------------------------
 # 证据包 / 版本 / 摘要
 # ---------------------------------------------------------------------------
+
+def page_items(document: dict, page: int, *, limit: int | None = None) -> list[dict]:
+    if document["page_index_version"] != PAGE_INDEX_VERSION:
+        return []
+    statement = ("SELECT id AS chunk_id, document_id, page, heading_path, text, text_sha256"
+                 " FROM chunks WHERE document_id = ? AND page = ? ORDER BY ordinal")
+    params = (document["id"], page)
+    if limit is not None:
+        statement += " LIMIT ?"
+        params += (limit,)
+    return [
+        dict(row, filename=document["filename"], ext=document["ext"],
+             document_sha256=document["sha256"], page_index_version=document["page_index_version"])
+        for row in db.q(statement, params)
+    ]
+
 
 def corpus_revision(zone_id: str) -> str:
     """该知识区“文档数 + 最新 created_at”的 sha256 前 12 位。"""

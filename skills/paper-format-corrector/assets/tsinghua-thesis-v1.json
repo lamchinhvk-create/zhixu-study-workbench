@@ -1,0 +1,189 @@
+{
+  "profile_id": "tsinghua-thesis-v1",
+  "profile_version": "1.0.0",
+  "display_name": "清华大学研究生学位论文规范",
+  "description": "依据《清华大学研究生学位论文写作指南》：A4 四边 30 mm，正文小四宋体/Times New Roman 固定值 20 磅行距，章标题三号黑体/Arial 居中，一级节四号、二级节 13 pt，关键词 3–5 个。",
+  "authority": "school_reference",
+  "school_compliance_claim": true,
+  "language": "zh-CN",
+  "document_type": "graduate_thesis",
+  "source_documents": [
+    "清华大学《研究生学位论文写作指南》（2021/2023）"
+  ],
+  "page": {
+    "size": "A4",
+    "orientation": "portrait",
+    "margins_mm": {
+      "top": 30.0,
+      "bottom": 30.0,
+      "left": 30.0,
+      "right": 30.0
+    }
+  },
+  "styles": {
+    "title": {
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Arial"
+      },
+      "font_size_pt": 26,
+      "bold": true,
+      "alignment": "center",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.25
+      },
+      "space_before_pt": 0,
+      "space_after_pt": 18
+    },
+    "body": {
+      "font": {
+        "east_asian": "宋体",
+        "latin": "Times New Roman"
+      },
+      "font_size_pt": 12,
+      "bold": false,
+      "alignment": "justify",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 2
+      },
+      "line_spacing": {
+        "type": "exact",
+        "value": 20
+      },
+      "space_before_pt": 0,
+      "space_after_pt": 0
+    },
+    "heading1": {
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Arial"
+      },
+      "font_size_pt": 16,
+      "bold": true,
+      "alignment": "center",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.0
+      },
+      "space_before_pt": 24,
+      "space_after_pt": 18,
+      "keep_with_next": true
+    },
+    "heading2": {
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Arial"
+      },
+      "font_size_pt": 14,
+      "bold": true,
+      "alignment": "left",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "exact",
+        "value": 20
+      },
+      "space_before_pt": 24,
+      "space_after_pt": 6,
+      "keep_with_next": true
+    },
+    "heading3": {
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Arial"
+      },
+      "font_size_pt": 13,
+      "bold": true,
+      "alignment": "left",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "exact",
+        "value": 20
+      },
+      "space_before_pt": 12,
+      "space_after_pt": 6,
+      "keep_with_next": true
+    },
+    "caption": {
+      "font": {
+        "east_asian": "宋体",
+        "latin": "Times New Roman"
+      },
+      "font_size_pt": 11,
+      "bold": false,
+      "alignment": "center",
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.0
+      },
+      "space_before_pt": 6,
+      "space_after_pt": 12
+    }
+  },
+  "structure": {
+    "schema_version": "1.0",
+    "document_type": "graduate_thesis",
+    "outline_hint": "中文封面 → 英文封面 → 授权说明 → 摘要/Abstract → 目录 → 第 1 章 引言 → 主体章节 → 结论 → 参考文献 → 附录/致谢/成果",
+    "keywords": {
+      "min": 3,
+      "max": 5
+    },
+    "page_numbering": {
+      "field": "PAGE",
+      "alignment": "center",
+      "font_east_asian": "宋体",
+      "font_latin": "Times New Roman",
+      "font_size_pt": 10.5
+    }
+  },
+  "preserve": [
+    "text",
+    "math_objects",
+    "citations",
+    "bookmarks",
+    "fields",
+    "footnotes",
+    "images",
+    "tables",
+    "section_breaks",
+    "inline_emphasis",
+    "hyperlinks",
+    "headers"
+  ],
+  "undefined_rules": [
+    "school_cover",
+    "header_footer_content",
+    "english_abstract",
+    "author_affiliation",
+    "funding_acknowledgement",
+    "citation_style_enforcement",
+    "figure_table_source_format",
+    "appendix_format"
+  ],
+  "output_policy": {
+    "preserve_original": true,
+    "require_structure_check": true,
+    "require_check_before_correct": true,
+    "require_visual_check_for_verified_layout": true,
+    "never_overwrite_original": true
+  }
+}

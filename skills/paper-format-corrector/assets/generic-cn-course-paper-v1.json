@@ -1,80 +1,981 @@
 {
   "profile_id": "generic-cn-course-paper-v1",
-  "profile_version": "1.0.0",
-  "display_name": "通用中文课程论文（团队默认模板）",
+  "profile_version": "1.1.0",
+  "display_name": "通用中文课程论文（结构+格式模板）",
+  "description": "团队默认模板：同时约束论文的章节结构、标题层级、摘要/关键词、参考文献与版式；不宣称符合任何学校规定。",
   "authority": "team_default",
   "school_compliance_claim": false,
+  "language": "zh-CN",
+  "document_type": "course_paper",
+  "created_at": "2026-11-30",
+  "source_documents": [
+    "GB/T 7713.1—2006《学位论文编写规则》",
+    "清华大学《研究生学位论文写作指南》（2021）",
+    "上海交通大学《博士、硕士学位论文撰写指南》（2025）",
+    "苏州大学《研究生学位论文基本格式》",
+    "11 篇 2014—2025 年公开学位论文目录核验（见 03_样例结构核验.md）"
+  ],
   "page": {
     "size": "A4",
     "orientation": "portrait",
-    "margins_mm": {"top": 25.4, "bottom": 25.4, "left": 25.4, "right": 25.4}
+    "margins_mm": {
+      "top": 25.4,
+      "bottom": 25.4,
+      "left": 25.4,
+      "right": 25.4
+    }
   },
   "styles": {
     "title": {
-      "font": {"east_asian": "黑体", "latin": "Times New Roman"},
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Times New Roman"
+      },
       "font_size_pt": 18,
       "bold": true,
       "alignment": "center",
-      "first_line_indent": {"unit": "char", "value": 0},
-      "line_spacing": {"type": "multiple", "value": 1.5},
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.5
+      },
       "space_before_pt": 0,
       "space_after_pt": 12
     },
     "body": {
-      "font": {"east_asian": "宋体", "latin": "Times New Roman"},
+      "font": {
+        "east_asian": "宋体",
+        "latin": "Times New Roman"
+      },
       "font_size_pt": 12,
       "bold": false,
       "alignment": "justify",
-      "first_line_indent": {"unit": "char", "value": 2},
-      "line_spacing": {"type": "multiple", "value": 1.5},
+      "first_line_indent": {
+        "unit": "char",
+        "value": 2
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.5
+      },
       "space_before_pt": 0,
       "space_after_pt": 0
     },
     "heading1": {
-      "font": {"east_asian": "黑体", "latin": "Times New Roman"},
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Times New Roman"
+      },
       "font_size_pt": 16,
       "bold": true,
       "alignment": "left",
-      "first_line_indent": {"unit": "char", "value": 0},
-      "line_spacing": {"type": "multiple", "value": 1.5},
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.5
+      },
       "space_before_pt": 12,
       "space_after_pt": 6,
       "keep_with_next": true
     },
     "heading2": {
-      "font": {"east_asian": "黑体", "latin": "Times New Roman"},
+      "font": {
+        "east_asian": "黑体",
+        "latin": "Times New Roman"
+      },
       "font_size_pt": 14,
       "bold": true,
       "alignment": "left",
-      "first_line_indent": {"unit": "char", "value": 0},
-      "line_spacing": {"type": "multiple", "value": 1.5},
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.5
+      },
       "space_before_pt": 6,
       "space_after_pt": 6,
       "keep_with_next": true
     },
     "heading3": {
-      "font": {"east_asian": "宋体", "latin": "Times New Roman"},
+      "font": {
+        "east_asian": "宋体",
+        "latin": "Times New Roman"
+      },
       "font_size_pt": 12,
       "bold": true,
       "alignment": "left",
-      "first_line_indent": {"unit": "char", "value": 0},
-      "line_spacing": {"type": "multiple", "value": 1.5},
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.5
+      },
       "space_before_pt": 6,
       "space_after_pt": 0,
       "keep_with_next": true
     },
     "caption": {
-      "font": {"east_asian": "宋体", "latin": "Times New Roman"},
+      "font": {
+        "east_asian": "宋体",
+        "latin": "Times New Roman"
+      },
       "font_size_pt": 10.5,
       "bold": false,
       "alignment": "center",
-      "first_line_indent": {"unit": "char", "value": 0},
-      "line_spacing": {"type": "multiple", "value": 1.0},
+      "first_line_indent": {
+        "unit": "char",
+        "value": 0
+      },
+      "line_spacing": {
+        "type": "multiple",
+        "value": 1.0
+      },
       "space_before_pt": 3,
       "space_after_pt": 3
     }
   },
-  "preserve": ["text", "math_objects", "citations", "bookmarks", "fields", "footnotes", "images", "tables", "section_breaks", "inline_emphasis"],
-  "undefined_rules": ["school_cover", "reference_citation_standard", "header_footer_content", "page_numbering", "abstract_word_limit"],
-  "output_policy": {"preserve_original": true, "require_structure_check": true, "require_visual_check_for_verified_layout": true}
+  "structure": {
+    "schema_version": "1.0",
+    "document_type": "course_paper",
+    "language": "zh-CN",
+    "required_order": [
+      "title",
+      "abstract",
+      "keywords",
+      "body",
+      "references"
+    ],
+    "optional_order": [
+      "toc",
+      "appendix",
+      "acknowledgements"
+    ],
+    "front_matter": {
+      "required": false,
+      "fields": [
+        "课程名称",
+        "学生姓名",
+        "学号",
+        "专业",
+        "指导教师",
+        "提交日期"
+      ],
+      "note": "封面/首页不计入正文；如学校或课程提供模板，以学校/课程模板为准。"
+    },
+    "order_note": "目录（如有）放在关键词之后、正文之前；附录、致谢在参考文献之后。",
+    "scale_note": "课程论文默认 3000—6000 字；学位论文按学校要求扩展到 3—8 万字，可复用 outline_variants 的章节结构。",
+    "page_numbering": {
+      "required": true,
+      "location": "footer",
+      "alignment": "center",
+      "field": "PAGE",
+      "font_east_asian": "宋体",
+      "font_size_pt": 10.5,
+      "note": "每个 section 页脚居中插入 PAGE 域；前置部分是否单独编码按学校要求。"
+    },
+    "sections": [
+      {
+        "key": "title",
+        "label": "题目",
+        "required": true,
+        "role": "title",
+        "style_key": "title",
+        "detection": {
+          "type": "first_non_empty_paragraph"
+        },
+        "constraints": {
+          "min_chars": 6,
+          "max_chars": 30,
+          "forbidden_prefixes": [
+            "摘要",
+            "关键词",
+            "目录"
+          ],
+          "forbidden_words": [
+            "浅析",
+            "浅谈",
+            "初探",
+            "漫谈"
+          ]
+        },
+        "writing": {
+          "formula": "研究对象 + 研究视角/方法 + 研究问题",
+          "examples": [
+            "基于……的……研究",
+            "……视角下……问题研究",
+            "……对……的影响：以……为例"
+          ],
+          "notes": "题目要能看出研究对象与研究问题，避免只有“研究”“分析”这类空泛词。"
+        }
+      },
+      {
+        "key": "abstract",
+        "label": "摘要",
+        "required": true,
+        "role": "abstract",
+        "style_key": "body",
+        "detection": {
+          "paragraph_prefix": "摘要"
+        },
+        "constraints": {
+          "min_chars": 250,
+          "max_chars": 600,
+          "forbidden_elements": [
+            "图",
+            "表",
+            "公式",
+            "引用编号"
+          ],
+          "must_cover": [
+            "背景/问题",
+            "目的",
+            "方法/数据",
+            "关键结果",
+            "结论/意义"
+          ]
+        },
+        "writing": {
+          "sentence_plan": [
+            "背景/问题：1—2 句，说明为什么研究",
+            "目的：1 句，本文要解决什么",
+            "方法/数据：2—3 句，理论、模型、样本、数据来源",
+            "关键结果：2—3 句，给出数字或可核验的发现",
+            "结论/意义：1—2 句，回答研究问题"
+          ],
+          "forbidden_patterns": [
+            "第1章",
+            "首先.*然后.*最后",
+            "本文分为.*章"
+          ],
+          "notes": "摘要应独立可读，不写章节提纲，不出现“效果良好”这类无信息量表述。"
+        }
+      },
+      {
+        "key": "keywords",
+        "label": "关键词",
+        "required": true,
+        "role": "keywords",
+        "style_key": "body",
+        "detection": {
+          "paragraph_prefix": "关键词"
+        },
+        "constraints": {
+          "min": 3,
+          "max": 5,
+          "separator": "；",
+          "forbidden": [
+            "研究",
+            "分析",
+            "对策",
+            "问题",
+            "探讨"
+          ]
+        },
+        "writing": {
+          "order": [
+            "研究对象",
+            "理论/方法",
+            "应用场景"
+          ],
+          "example": "关键词：深度学习；图像识别；卷积神经网络",
+          "notes": "团队默认 3—5 个，不是校规；关键词要能用于检索，避免泛词。"
+        }
+      },
+      {
+        "key": "toc",
+        "label": "目录",
+        "required": false,
+        "role": "toc",
+        "style_key": "body",
+        "detection": {
+          "paragraph_text_in": [
+            "目录"
+          ]
+        },
+        "constraints": {
+          "must_have_toc_field": true,
+          "max_level": 3
+        },
+        "writing": {
+          "field": "TOC \\o \"1-3\" \\h \\z \\u",
+          "notes": "目录用 Word 域自动生成；修改正文后在 Word/WPS 中按 F9 更新。"
+        }
+      },
+      {
+        "key": "body",
+        "label": "正文",
+        "required": true,
+        "role": "body",
+        "style_key": "body",
+        "heading_style_keys": {
+          "1": "heading1",
+          "2": "heading2",
+          "3": "heading3"
+        },
+        "constraints": {
+          "min_chars": 3000,
+          "max_chars": 6000,
+          "max_heading_level": 3,
+          "require_introduction": true,
+          "require_conclusion": true,
+          "forbid_empty_sections": true
+        },
+        "numbering": {
+          "preferred": {
+            "level1": "一、",
+            "level2": "（一）",
+            "level3": "1."
+          },
+          "alternatives": [
+            {
+              "level1": "第1章",
+              "level2": "1.1",
+              "level3": "1.1.1"
+            }
+          ],
+          "rule": "全文只用一套编号；目录、正文、图表编号保持一致，不得混用“第3章”和“三、”。"
+        },
+        "paragraph_rules": {
+          "body_first_line_indent_chars": 2,
+          "no_manual_spaces_for_indent": true,
+          "no_empty_paragraphs_for_spacing": true
+        },
+        "writing": {
+          "chapter_opening": "每章开头用 1 段说明“本章解决什么问题、与上一章如何衔接”。",
+          "chapter_closing": "每章末尾用 1 段“本章小结”，但结论章不再重复各章小结。",
+          "transition_rule": "上一章末尾的问题要成为下一章的开头；做不到，说明章节顺序有问题。"
+        }
+      },
+      {
+        "key": "references",
+        "label": "参考文献",
+        "required": true,
+        "role": "references",
+        "style_key": "body",
+        "detection": {
+          "paragraph_text_in": [
+            "参考文献",
+            "参考资料",
+            "References",
+            "REFERENCES"
+          ]
+        },
+        "constraints": {
+          "min_entries": 8,
+          "numbering": "[n]",
+          "ascending": true,
+          "citation_must_exist": true,
+          "citation_style": "GB/T 7714-2015"
+        },
+        "writing": {
+          "entry_types": [
+            "M",
+            "J",
+            "D",
+            "C",
+            "S",
+            "EB/OL"
+          ],
+          "examples": [
+            "[1] 张三. 基于深度学习的图像识别方法研究[D]. 苏州: 苏州大学, 2024.",
+            "[2] 李四. 城市社区治理中的居民参与机制研究[D]. 北京: 北京大学, 2023.",
+            "[3] 王五, 赵六. 多模态推荐系统综述[J]. 软件学报, 2024, 35(6): 1-20."
+          ],
+          "notes": "正文引用编号必须能在文后找到；文后条目按 [1][2][3] 递增，不跳号。"
+        }
+      },
+      {
+        "key": "appendix",
+        "label": "附录",
+        "required": false,
+        "role": "appendix",
+        "style_key": "body",
+        "detection": {
+          "paragraph_prefix": "附录"
+        },
+        "constraints": {
+          "max_level": 2
+        },
+        "writing": {
+          "include": [
+            "问卷",
+            "访谈提纲",
+            "原始数据表",
+            "代码",
+            "补充图表"
+          ],
+          "notes": "附录只放正文放不下、但读者复核所需的材料；另页起。"
+        }
+      },
+      {
+        "key": "acknowledgements",
+        "label": "致谢",
+        "required": false,
+        "role": "acknowledgements",
+        "style_key": "body",
+        "detection": {
+          "paragraph_text_in": [
+            "致谢",
+            "致 谢"
+          ]
+        },
+        "constraints": {
+          "max_chars": 800
+        },
+        "writing": {
+          "notes": "课程论文可不写；学位论文按学校要求写，避免空泛套话。"
+        }
+      }
+    ],
+    "outline_variants": [
+      {
+        "key": "default",
+        "label": "通用课程论文（五部分）",
+        "when": "默认；3000—6000 字课程论文",
+        "chapters": [
+          {
+            "title": "一、引言",
+            "purpose": "提出问题、说明价值、交代方法",
+            "sections": [
+              "（一）研究背景与问题",
+              "（二）研究目的与意义",
+              "（三）国内外研究现状",
+              "（四）研究内容与方法"
+            ]
+          },
+          {
+            "title": "二、概念界定与理论基础",
+            "purpose": "界定核心概念，建立分析框架",
+            "sections": [
+              "（一）核心概念",
+              "（二）理论基础",
+              "（三）分析框架"
+            ]
+          },
+          {
+            "title": "三、现状与问题分析",
+            "purpose": "用数据/材料说明问题",
+            "sections": [
+              "（一）现状描述",
+              "（二）问题识别",
+              "（三）原因分析"
+            ]
+          },
+          {
+            "title": "四、对策与讨论",
+            "purpose": "提出方案并讨论可行性",
+            "sections": [
+              "（一）对策设计",
+              "（二）实施路径",
+              "（三）效果讨论"
+            ]
+          },
+          {
+            "title": "五、结论",
+            "purpose": "回答引言、说明局限",
+            "sections": [
+              "（一）研究结论",
+              "（二）研究局限",
+              "（三）研究展望"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "engineering",
+        "label": "工科/计算机（递进式）",
+        "when": "算法、模型、系统开发、实验类选题",
+        "chapters": [
+          {
+            "title": "一、绪论",
+            "purpose": "背景、现状、问题、方法、组织结构",
+            "sections": [
+              "（一）研究背景与意义",
+              "（二）国内外研究现状",
+              "（三）研究内容与方法",
+              "（四）论文组织结构"
+            ]
+          },
+          {
+            "title": "二、相关理论与技术基础",
+            "purpose": "只写后文会用到的理论与技术",
+            "sections": [
+              "（一）核心概念",
+              "（二）关键技术",
+              "（三）本章小结"
+            ]
+          },
+          {
+            "title": "三、方法/模型设计",
+            "purpose": "问题定义、假设、模型结构、算法步骤",
+            "sections": [
+              "（一）问题定义",
+              "（二）模型结构",
+              "（三）算法流程",
+              "（四）复杂度/可行性分析"
+            ]
+          },
+          {
+            "title": "四、实验与结果分析",
+            "purpose": "数据集、基线、指标、消融、误差分析",
+            "sections": [
+              "（一）实验设置",
+              "（二）对比实验",
+              "（三）消融实验",
+              "（四）结果讨论"
+            ]
+          },
+          {
+            "title": "五、总结与展望",
+            "purpose": "结论、贡献、局限、展望",
+            "sections": [
+              "（一）研究总结",
+              "（二）研究局限",
+              "（三）未来工作"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "humanities_law",
+        "label": "人文/法学（论点并列式）",
+        "when": "法学、哲学、文学、历史学等思辨/规范分析选题",
+        "chapters": [
+          {
+            "title": "引言",
+            "purpose": "提出争议/问题，说明研究范围与方法",
+            "sections": [
+              "（一）问题的提出",
+              "（二）研究现状",
+              "（三）研究思路与方法"
+            ]
+          },
+          {
+            "title": "一、问题界定",
+            "purpose": "界定核心概念与争议焦点",
+            "sections": [
+              "（一）概念界定",
+              "（二）争议焦点",
+              "（三）分析框架"
+            ]
+          },
+          {
+            "title": "二、规范/理论分析",
+            "purpose": "梳理规范依据或理论脉络",
+            "sections": [
+              "（一）规范依据",
+              "（二）理论展开",
+              "（三）小结"
+            ]
+          },
+          {
+            "title": "三、适用/实证分析",
+            "purpose": "结合案例、裁判文书或文本展开",
+            "sections": [
+              "（一）案例/文本选择",
+              "（二）具体分析",
+              "（三）发现"
+            ]
+          },
+          {
+            "title": "四、完善建议",
+            "purpose": "提出可执行的制度/解释建议",
+            "sections": [
+              "（一）建议一",
+              "（二）建议二",
+              "（三）建议三"
+            ]
+          },
+          {
+            "title": "结语",
+            "purpose": "回答引言，说明局限",
+            "sections": []
+          }
+        ]
+      },
+      {
+        "key": "medicine",
+        "label": "医学/生命科学（IMRaD）",
+        "when": "临床、基础医学、护理、公共卫生等",
+        "chapters": [
+          {
+            "title": "引言",
+            "purpose": "背景、研究问题、目的",
+            "sections": [
+              "（一）研究背景",
+              "（二）研究目的",
+              "（三）研究意义"
+            ]
+          },
+          {
+            "title": "材料与方法",
+            "purpose": "对象、样本、伦理、仪器、统计",
+            "sections": [
+              "（一）研究对象",
+              "（二）研究方法",
+              "（三）观察指标",
+              "（四）统计分析"
+            ]
+          },
+          {
+            "title": "结果",
+            "purpose": "只呈现事实，不做解释",
+            "sections": [
+              "（一）基线资料",
+              "（二）主要结果",
+              "（三）次要结果"
+            ]
+          },
+          {
+            "title": "讨论",
+            "purpose": "解释机制、与既往研究比较",
+            "sections": [
+              "（一）主要发现",
+              "（二）机制解释",
+              "（三）与既往研究比较",
+              "（四）局限"
+            ]
+          },
+          {
+            "title": "结论",
+            "purpose": "回答研究问题",
+            "sections": []
+          }
+        ]
+      },
+      {
+        "key": "art_design",
+        "label": "艺术/设计（理论—调研—设计）",
+        "when": "视觉传达、产品设计、环境设计、数字媒体等",
+        "chapters": [
+          {
+            "title": "绪论",
+            "purpose": "选题缘起、现状、目的、方法、创新",
+            "sections": [
+              "（一）选题缘起",
+              "（二）研究现状",
+              "（三）研究目的与意义",
+              "（四）研究内容与方法",
+              "（五）研究创新"
+            ]
+          },
+          {
+            "title": "一、概念界定与理论基础",
+            "purpose": "界定核心概念，建立设计分析框架",
+            "sections": [
+              "（一）概念界定",
+              "（二）理论基础",
+              "（三）设计分析框架"
+            ]
+          },
+          {
+            "title": "二、调研/符号分析",
+            "purpose": "田野、访谈、图像分析、符号解析",
+            "sections": [
+              "（一）调研设计",
+              "（二）调研结果",
+              "（三）符号/案例分析"
+            ]
+          },
+          {
+            "title": "三、设计实践",
+            "purpose": "设计问题、策略、方案、验证",
+            "sections": [
+              "（一）设计问题",
+              "（二）设计策略",
+              "（三）方案呈现",
+              "（四）设计验证"
+            ]
+          },
+          {
+            "title": "四、结论与展望",
+            "purpose": "总结设计贡献与局限",
+            "sections": [
+              "（一）研究结论",
+              "（二）研究局限",
+              "（三）研究展望"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "checks": [
+    {
+      "code": "TITLE_STYLE",
+      "label": "题目样式",
+      "severity": "error",
+      "scope": "title",
+      "style_key": "title",
+      "properties": [
+        "font",
+        "font_size_pt",
+        "bold",
+        "alignment"
+      ],
+      "expected": "与 styles.title 一致",
+      "fix": "apply_paragraph_style"
+    },
+    {
+      "code": "ABSTRACT_STYLE",
+      "label": "摘要样式",
+      "severity": "error",
+      "scope": "abstract",
+      "style_key": "body",
+      "properties": [
+        "font",
+        "font_size_pt",
+        "line_spacing"
+      ],
+      "expected": "与 styles.body 一致",
+      "fix": "apply_paragraph_style"
+    },
+    {
+      "code": "KEYWORDS_COUNT",
+      "label": "关键词数量",
+      "severity": "error",
+      "scope": "keywords",
+      "expected": "3—5 个（团队默认）",
+      "fix": null
+    },
+    {
+      "code": "HEADING_STYLE",
+      "label": "标题层级样式",
+      "severity": "error",
+      "scope": "heading",
+      "style_keys": [
+        "heading1",
+        "heading2",
+        "heading3"
+      ],
+      "properties": [
+        "font",
+        "font_size_pt",
+        "bold",
+        "alignment"
+      ],
+      "expected": "与 styles.heading1..3 一致",
+      "fix": "apply_paragraph_style"
+    },
+    {
+      "code": "BODY_STYLE",
+      "label": "正文样式",
+      "severity": "error",
+      "scope": "body",
+      "style_key": "body",
+      "properties": [
+        "font",
+        "font_size_pt",
+        "line_spacing",
+        "first_line_indent",
+        "alignment"
+      ],
+      "expected": "与 styles.body 一致",
+      "fix": "apply_paragraph_style"
+    },
+    {
+      "code": "PAGE_LAYOUT",
+      "label": "页面设置",
+      "severity": "error",
+      "scope": "section",
+      "profile_key": "page",
+      "expected": "A4；页边距与 page.margins_mm 一致",
+      "fix": "set_section_layout"
+    },
+    {
+      "code": "CAPTION_STYLE",
+      "label": "图表题注样式",
+      "severity": "error",
+      "scope": "caption",
+      "style_key": "caption",
+      "properties": [
+        "font",
+        "font_size_pt",
+        "alignment"
+      ],
+      "expected": "与 styles.caption 一致",
+      "fix": "apply_paragraph_style"
+    },
+    {
+      "code": "FOOTER_PAGENUM",
+      "label": "页脚页码",
+      "severity": "error",
+      "scope": "footer",
+      "expected": "页脚含 PAGE 域",
+      "fix": "insert_page_number_field"
+    },
+    {
+      "code": "TOC_FIELD",
+      "label": "目录域",
+      "severity": "error",
+      "scope": "toc",
+      "expected": "“目录”标题后含 TOC 域",
+      "fix": "replace_toc_field"
+    },
+    {
+      "code": "REFERENCES_ORDER",
+      "label": "参考文献编号",
+      "severity": "error",
+      "scope": "references",
+      "expected": "[n] 连续递增；正文引用编号 ≤ 条目数",
+      "fix": null
+    },
+    {
+      "code": "WHITESPACE",
+      "label": "空白与行尾",
+      "severity": "warning",
+      "scope": "document",
+      "expected": "无行尾空格、无连续 ≥3 空行",
+      "fix": "cleanup_whitespace"
+    }
+  ],
+  "writing_guide": {
+    "title": {
+      "formula": "研究对象 + 研究视角/方法 + 研究问题",
+      "max_chars": 30,
+      "avoid": [
+        "浅析",
+        "浅谈",
+        "初探",
+        "漫谈"
+      ]
+    },
+    "abstract": {
+      "length_chars": [
+        250,
+        600
+      ],
+      "elements": [
+        "背景/问题",
+        "目的",
+        "方法/数据",
+        "关键结果",
+        "结论/意义"
+      ],
+      "must_have_result": true,
+      "forbidden": [
+        "写成章节提纲",
+        "出现图表/公式",
+        "出现引用编号",
+        "使用“效果良好”等空泛评价"
+      ]
+    },
+    "keywords": {
+      "count": [
+        3,
+        5
+      ],
+      "order": [
+        "研究对象",
+        "理论/方法",
+        "应用场景"
+      ],
+      "forbidden": [
+        "研究",
+        "分析",
+        "对策",
+        "问题",
+        "探讨"
+      ]
+    },
+    "introduction": {
+      "parts": [
+        "研究背景与问题",
+        "研究目的与意义",
+        "国内外研究现状",
+        "研究内容与方法",
+        "论文组织结构"
+      ],
+      "must_include_gap": true,
+      "gap_prompt": "已有研究解释了什么、没解释什么、本文补哪一块？"
+    },
+    "body": {
+      "logic_variants": [
+        "递进式",
+        "问题—原因—对策",
+        "论点并列",
+        "对象—方法—结果—讨论",
+        "理论—调研—设计—验证"
+      ],
+      "chapter_transition": "每章开头 1 段衔接上一章，章末 1 段本章小结；结论章不重复各章小结。",
+      "max_heading_level": 3
+    },
+    "conclusion": {
+      "parts": [
+        "研究结论",
+        "创新点",
+        "研究局限",
+        "研究展望"
+      ],
+      "must_answer_introduction": true,
+      "forbidden": [
+        "引入正文没有的新数据",
+        "只写“本文存在不足”却不写不足是什么",
+        "重复各章小结"
+      ]
+    },
+    "references": {
+      "style": "GB/T 7714-2015",
+      "min_entries": 8,
+      "citation_rule": "正文引用编号与文后条目一一对应；文后条目按 [1][2][3] 递增。"
+    }
+  },
+  "preserve": [
+    "text",
+    "math_objects",
+    "citations",
+    "bookmarks",
+    "fields",
+    "footnotes",
+    "images",
+    "tables",
+    "section_breaks",
+    "inline_emphasis",
+    "hyperlinks",
+    "headers"
+  ],
+  "undefined_rules": [
+    "school_cover",
+    "header_footer_content",
+    "english_abstract",
+    "author_affiliation",
+    "funding_acknowledgement",
+    "citation_style_enforcement",
+    "figure_table_source_format",
+    "appendix_format"
+  ],
+  "advisories": {
+    "school_cover": "封面按学校/课程模板，本模板不提供。",
+    "header_footer_content": "模板不定义页眉内容；执行器保持原稿页眉不变。",
+    "english_abstract": "如学校要求英文摘要，放在中文关键词之后，与中文摘要逐句对应。",
+    "author_affiliation": "作者、学号、专业、指导教师信息按学校/课程要求填写。",
+    "funding_acknowledgement": "基金项目、致谢按学校/课程要求添加。",
+    "citation_style_enforcement": "模板建议 GB/T 7714—2015，但只自动检查 [n] 编号与引用范围，不判定著录细节。",
+    "figure_table_source_format": "图表需有编号、标题与数据来源；具体格式按学科惯例。",
+    "appendix_format": "附录另页起，按 A/B/C 编号；内容按需提供。",
+    "heading_style_detection": "Word 中标题必须使用内置 Heading 1/2/3（或“标题 1/2/3”）样式，否则检查器不会识别为标题。",
+    "front_matter_detection": "封面/作者信息段落可能被识别为正文；建议使用独立节，或确保其字体字号与正文一致。"
+  },
+  "output_policy": {
+    "preserve_original": true,
+    "require_structure_check": true,
+    "require_check_before_correct": true,
+    "require_visual_check_for_verified_layout": true,
+    "never_overwrite_original": true
+  },
+  "compatibility": {
+    "app": "paper-format-corrector",
+    "profile_schema": "1.x",
+    "notes": "paper.py 当前只读取 page/styles；structure/writing_guide/checks 为生成与前端说明保留，未知顶层键会被忽略。"
+  }
 }

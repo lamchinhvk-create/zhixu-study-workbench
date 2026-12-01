@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
+CLOUD = os.environ.get("VERCEL") == "1" or os.environ.get("ZHIXU_CLOUD") == "1"
 _DATA_OVERRIDE = os.environ.get("ZHIXU_DATA_DIR")
 DATA_DIR = Path(_DATA_OVERRIDE) if _DATA_OVERRIDE else BASE_DIR / "data"
 UPLOAD_DIR = DATA_DIR / "uploads"
@@ -105,6 +106,8 @@ MINDMAP_EDIT_MAX_NODES = 300
 UPLOAD_MAX_BYTES = 20 * 1024 * 1024
 OCR_MAX_PAGES = 30
 REQUEST_MAX_BYTES = 25 * 1024 * 1024
+CLOUD_REQUEST_BYTES = 4 * 1024 * 1024
+CLOUD_PAPER_BYTES = 3_900_000
 API_KEY_ENTROPY = b"zhixu-study-workbench-api-key-v1"
 
 # 出题
@@ -217,6 +220,9 @@ def ensure_config_security() -> bool:
 
 
 def load_config() -> dict:
+    if CLOUD:
+        return {key: os.environ.get(f"ZHIXU_LLM_{key.upper()}", "")
+                for key in ("base_url", "api_key", "model")}
     ensure_dirs()
     result = {"base_url": "", "api_key": "", "model": ""}
     if not CONFIG_PATH.exists():

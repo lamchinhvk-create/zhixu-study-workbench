@@ -118,6 +118,18 @@ class LocalAuth(unittest.TestCase):
             self.assertEqual(client.get("/exports/file.pdf").status_code, 503)
         self.assertEqual(self.provider_calls, [])
 
+    def test_single_configured_account_uses_its_own_local_store(self):
+        with patch.dict(os.environ, {"ZHIXU_AUTH_USER_IDS": PRIMARY}), self.client() as client:
+            self.assertEqual(client.get("/api/zones").status_code, 401)
+            self.assertEqual(self.login(client, "secondary").status_code, 403)
+            result = self.login(client, "primary")
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.json()["user"]["id"], PRIMARY)
+            self.assertEqual(client.post("/api/zones", json={"name": "本机试用"}).status_code, 200)
+            self.assertEqual(client.get("/api/zones").json()[0]["name"], "本机试用")
+            self.assertTrue((config.account_dir(PRIMARY) / "app.db").is_file())
+            self.assertFalse(config.DB_PATH.exists())
+
     def test_cookie_sign_in_allowlist_refresh_and_sign_out(self):
         with self.client() as client:
             self.assertEqual(client.get("/api/zones").status_code, 401)

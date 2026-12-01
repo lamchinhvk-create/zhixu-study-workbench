@@ -53,6 +53,14 @@ _BUILTIN_STYLE_NAMES = {
     "heading3": "Heading 3",
 }
 _MODEL_SUMMARY_MAX_PARAGRAPHS = 240
+_BUILTIN_PROFILE_ORDER = (
+    "generic-cn-course-paper-v1",
+    "tsinghua-thesis-v1",
+    "gbt7713-2006-thesis-v1",
+    "engineering-thesis-v1",
+    "economics-mgmt-thesis-v1",
+    "humanities-law-thesis-v1",
+)
 _KNOWN_LIMITATIONS = [
     "模板未定义页眉内容，页眉保持原样。",
     "参考文献只检查、不修改。",
@@ -120,17 +128,108 @@ def _update_job(paper_id: str, **fields) -> None:
 # 模板加载与合并
 # ---------------------------------------------------------------------------
 
-def _load_builtin_profile() -> dict:
-    path = Path(config.PAPER_BUILTIN_PROFILE)
+def _assets_dir() -> Path:
+    return Path(config.PAPER_BUILTIN_PROFILE).parent
+
+
+def _load_profile_file(path: Path) -> dict:
     if not path.is_file():
-        raise AppError("internal_error", "内置论文模板文件缺失。")
+        raise AppError("internal_error", f"内置论文模板文件缺失：{path.name}")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise AppError("internal_error", f"内置论文模板无法解析：{exc}") from exc
+        raise AppError("internal_error", f"内置论文模板无法解析（{path.name}）：{exc}") from exc
     if not isinstance(data, dict):
-        raise AppError("internal_error", "内置论文模板不是 JSON 对象。")
+        raise AppError("internal_error", f"内置论文模板不是 JSON 对象：{path.name}")
+    _validate_profile_shape(data)
     return data
+
+
+def _builtin_profiles_map() -> dict[str, dict]:
+    assets_dir = _assets_dir()
+    profiles: dict[str, dict] = {}
+    default_path = Path(config.PAPER_BUILTIN_PROFILE)
+    if default_path.is_file():
+        default_data = _load_profile_file(default_path)
+        pid = str(default_data.get("profile_id") or "generic-cn-course-paper-v1").strip()
+        profiles[pid] = default_data
+    if assets_dir.is_dir():
+        for path in sorted(assets_dir.glob("*.json")):
+            if path.resolve() == default_path.resolve():
+                continue
+            data = _load_profile_file(path)
+            pid = str(data.get("profile_id") or path.stem).strip()
+            if pid and pid not in profiles:
+                profiles[pid] = data
+    return profiles
+
+
+def _keywords_bounds(profile: dict) -> tuple[int, int]:
+    structure = profile.get("structure")
+    if isinstance(structure, dict):
+        kw = structure.get("keywords")
+        if isinstance(kw, dict):
+            lo, hi = kw.get("min"), kw.get("max")
+            if isinstance(lo, int) and isinstance(hi, int) and 1 <= lo <= hi:
+                return lo, hi
+        sections = structure.get("sections")
+        if isinstance(sections, list):
+            for section in sections:
+                if isinstance(section, dict) and section.get("key") == "keywords":
+                    cons = section.get("constraints")
+                    if isinstance(cons, dict):
+                        lo, hi = cons.get("min"), cons.get("max")
+                        if isinstance(lo, int) and isinstance(hi, int) and 1 <= lo <= hi:
+                            return lo, hi
+    return int(config.PAPER_KEYWORDS_MIN), int(config.PAPER_KEYWORDS_MAX)
+
+
+def _profile_summary(data: dict) -> dict:
+    kw_min, kw_max = _keywords_bounds(data)
+    structure = data.get("structure") if isinstance(data.get("structure"), dict) else {}
+    outline_hint = structure.get("outline_hint")
+    if not outline_hint and isinstance(structure.get("outline_variants"), list) and structure["outline_variants"]:
+        first = structure["outline_variants"][0]
+        if isinstance(first, dict):
+            chapters = first.get("chapters") or []
+            if chapters:
+                outline_hint = " → ".join(str(ch) for ch in chapters)
+    return {
+        "profile_id": str(data.get("profile_id") or ""),
+        "profile_version": str(data.get("profile_version") or "1.0.0"),
+        "display_name": str(data.get("display_name") or data.get("profile_id") or ""),
+        "description": str(data.get("description") or ""),
+        "authority": str(data.get("authority") or "team_default"),
+        "document_type": str(data.get("document_type") or "course_paper"),
+        "source_documents": list(data.get("source_documents") or []),
+        "page": copy.deepcopy(data.get("page") or {}),
+        "styles": copy.deepcopy(data.get("styles") or {}),
+        "keywords": {"min": kw_min, "max": kw_max},
+        "outline_hint": str(outline_hint or ""),
+        "page_numbering": copy.deepcopy(structure.get("page_numbering") or {}),
+    }
+
+
+def list_profiles() -> dict:
+    profiles_map = _builtin_profiles_map()
+    ordered_ids = [pid for pid in _BUILTIN_PROFILE_ORDER if pid in profiles_map]
+    for pid in sorted(profiles_map):
+        if pid not in ordered_ids:
+            ordered_ids.append(pid)
+    return {
+        "default_profile_id": "generic-cn-course-paper-v1",
+        "profiles": [_profile_summary(profiles_map[pid]) for pid in ordered_ids],
+    }
+
+
+def _load_builtin_profile(profile_id: str | None = None) -> dict:
+    target = (profile_id or "").strip() or "generic-cn-course-paper-v1"
+    profiles_map = _builtin_profiles_map()
+    if target in profiles_map:
+        return copy.deepcopy(profiles_map[target])
+    if profile_id is None and profiles_map:
+        return copy.deepcopy(next(iter(profiles_map.values())))
+    raise AppError("invalid_request", f"未找到指定的论文模板：{target}")
 
 
 def _deep_merge(base: dict, override: dict) -> dict:
@@ -168,10 +267,10 @@ def _validate_profile_shape(profile: dict) -> None:
             raise AppError("invalid_request", f"模板 JSON 字段类型不正确：page.margins_mm.{key} 必须是数字。")
 
 
-def _effective_profile(profile_mode: str, profile_json) -> tuple[dict, str]:
+def _effective_profile(profile_mode: str, profile_json, profile_id: str | None = None) -> tuple[dict, str]:
     if profile_mode not in ("builtin", "upload"):
         raise AppError("invalid_request", "无效的模板选择。")
-    builtin = _load_builtin_profile()
+    builtin = _load_builtin_profile(profile_id)
     if profile_mode == "builtin":
         _validate_profile_shape(builtin)
         return builtin, "builtin"
@@ -292,13 +391,15 @@ def _paragraph_line_spacing(paragraph) -> float:
             guard += 1
     if value is None:
         return 1.0
+    # 固定磅值行距：Length/Pt 也是 int 子类，必须先于 (int, float) 判断
+    if hasattr(value, "pt"):
+        try:
+            return -float(value.pt)
+        except Exception:  # noqa: BLE001
+            return -1.0
     if isinstance(value, (int, float)):
         return float(value)
-    # 固定磅值行距：规格要求倍数行距，按不等价处理（返回负数表示固定磅值）
-    try:
-        return -float(value.pt)
-    except Exception:  # noqa: BLE001
-        return -1.0
+    return -1.0
 
 
 def _paragraph_indent_chars(paragraph) -> float:
@@ -396,10 +497,13 @@ def _heading_level(paragraph) -> int | None:
     if match:
         return int(match.group(1))
     text = paragraph.text.strip()
-    if re.match(r"^第[一二三四五六七八九十百]+[章篇]", text):
+    if re.match(r"^第\s*[一二三四五六七八九十百\d]+\s*[章篇]", text):
         return 1
     if re.match(r"^[一二三四五六七八九十]+[、．.]", text):
         return 1
+    if (re.match(r"^[（(][一二三四五六七八九十]+[）)]\s*\S", text)
+            and len(text) <= 45 and not text.endswith(("。", "；", "！", "？"))):
+        return 2
     if re.match(r"^\d+\.\d+\.\d+", text):
         return 3
     if re.match(r"^\d+\.\d+", text):
@@ -488,6 +592,23 @@ def _style_issues(paragraph, style_cfg: dict, code: str, target: str, where: str
                     f"{_fmt(actual_spacing)} 倍行距",
                     f"{where}行距应为 {_fmt(expected_spacing)} 倍，实际 {_fmt(actual_spacing)} 倍。",
                 ))
+        elif spacing_cfg.get("type") == "exact" and isinstance(spacing_cfg.get("value"), (int, float)):
+            expected_pt = float(spacing_cfg["value"])
+            actual_spacing = _paragraph_line_spacing(paragraph)
+            if actual_spacing >= 0:
+                issues.append(_issue(
+                    code, target, "line_spacing", f"固定值 {_fmt(expected_pt)}pt",
+                    f"{_fmt(actual_spacing)} 倍行距",
+                    f"{where}行距应为固定值 {_fmt(expected_pt)}pt，实际为 {_fmt(actual_spacing)} 倍行距。",
+                ))
+            else:
+                actual_pt = -actual_spacing
+                if abs(actual_pt - expected_pt) > 0.5:
+                    issues.append(_issue(
+                        code, target, "line_spacing", f"固定值 {_fmt(expected_pt)}pt",
+                        f"固定值 {_fmt(actual_pt)}pt",
+                        f"{where}行距应为固定值 {_fmt(expected_pt)}pt，实际为固定值 {_fmt(actual_pt)}pt。",
+                    ))
     if "first_line_indent" in include:
         indent_cfg = style_cfg.get("first_line_indent") or {}
         if indent_cfg.get("unit") == "char" and isinstance(indent_cfg.get("value"), (int, float)):
@@ -589,17 +710,18 @@ def _analyze_document(doc, profile: dict) -> dict:
             ("font", "size", "line_spacing"),
         ))
     # 3. KEYWORDS_COUNT
+    kw_min, kw_max = _keywords_bounds(profile)
     for index in keyword_idxs:
         checked += 1
         text = paragraphs[index].text.strip()
         body_text = re.sub(r"^关键词\s*[:：]?\s*", "", text)
         keywords = [item for item in re.split(r"[；;，,、\s]+", body_text) if item.strip()]
-        if not (config.PAPER_KEYWORDS_MIN <= len(keywords) <= config.PAPER_KEYWORDS_MAX):
+        if not (kw_min <= len(keywords) <= kw_max):
             issues.append(_issue(
                 "KEYWORDS_COUNT", f"p{index + 1}", "keywords_count",
-                f"{config.PAPER_KEYWORDS_MIN}–{config.PAPER_KEYWORDS_MAX} 个",
+                f"{kw_min}–{kw_max} 个",
                 f"{len(keywords)} 个",
-                f"第 {index + 1} 段关键词应为 {config.PAPER_KEYWORDS_MIN}–{config.PAPER_KEYWORDS_MAX} 个，实际 {len(keywords)} 个。",
+                f"第 {index + 1} 段关键词应为 {kw_min}–{kw_max} 个，实际 {len(keywords)} 个。",
             ))
     # 4. HEADING_STYLE
     for index, level in sorted(heading_idxs.items()):
@@ -912,12 +1034,17 @@ def _model_review(analysis: dict, profile: dict, digest: str, job) -> tuple[list
             for issue in analysis["issues"]
         ],
     }
+    model_profile = {
+        key: profile[key]
+        for key in ("profile_id", "profile_version", "display_name", "page", "styles", "preserve", "undefined_rules")
+        if key in profile
+    }
     try:
         obj, _usage = llm.chat_json(
             "paper",
             json.dumps(user_obj, ensure_ascii=False),
             kind="paper_role",
-            system_extra=json.dumps(profile, ensure_ascii=False),
+            system_extra=json.dumps(model_profile, ensure_ascii=False),
             max_tokens=config.PAPER_MAX_TOKENS,
             temperature=config.CHAT_TEMPERATURE,
         )
@@ -1003,20 +1130,33 @@ def create_job(filename: str, saved_path: str, sha256: str) -> dict:
         "INSERT INTO paper_jobs (id, filename, original_path, sha256, profile_digest, status,"
         " issues, operations, checks, corrected_docx, corrected_pdf, report_pdf, created_at)"
         " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (paper_id, filename, str(path), actual_sha, None, "uploaded",
+        (paper_id, filename, path.name if config.CLOUD else str(path), actual_sha, None, "uploaded",
          None, None, None, None, None, None, db.now()),
     )
     return {"paper_id": paper_id, "filename": filename, "sha256": actual_sha}
 
 
-def check(paper_id: str, profile_mode: str, profile_json: dict | None) -> dict:
-    job = _require_job(paper_id)
+def _original_path(job: dict) -> Path:
     path = Path(job["original_path"])
+    if config.CLOUD:
+        import cloud_files
+        target = config.upload_dir() / path.name
+        try:
+            target.write_bytes(cloud_files.read(f"uploads/{path.name}"))
+        except FileNotFoundError as exc:
+            raise AppError("invalid_request", "论文原稿不存在。") from exc
+        return target
+    return path
+
+
+def check(paper_id: str, profile_mode: str, profile_json: dict | None, profile_id: str | None = None) -> dict:
+    job = _require_job(paper_id)
+    path = _original_path(job)
     if not path.is_file():
         raise AppError("invalid_request", "论文原稿不存在。")
     if _sha256_file(path) != job["sha256"]:
         raise AppError("paper_version_mismatch", "论文原稿已变更，请重新上传后再检查。")
-    profile, profile_source = _effective_profile(profile_mode, profile_json)
+    profile, profile_source = _effective_profile(profile_mode, profile_json, profile_id=profile_id)
     digest = _profile_digest(profile)
     try:
         document = Document(str(path))
@@ -1030,8 +1170,12 @@ def check(paper_id: str, profile_mode: str, profile_json: dict | None) -> dict:
     )
     merged_issues = _merge_issues(analysis["issues"], model_issues)
     checked_at = db.now()
+    resolved_profile_id = str(profile.get("profile_id") or "")
+    resolved_profile_name = str(profile.get("display_name") or resolved_profile_id)
     operations_payload = {
         "profile": profile,
+        "profile_id": resolved_profile_id,
+        "profile_name": resolved_profile_name,
         "profile_mode": profile_mode,
         "profile_source": profile_source,
         "plan": plan,
@@ -1060,6 +1204,8 @@ def check(paper_id: str, profile_mode: str, profile_json: dict | None) -> dict:
     )
     return {
         "status": "checked",
+        "profile_id": resolved_profile_id,
+        "profile_name": resolved_profile_name,
         "profile_digest": digest,
         "issues": merged_issues,
         "checked_count": analysis["checked_count"],
@@ -1196,7 +1342,14 @@ def _clear_footer(footer) -> None:
         footer._element.remove(child)
 
 
-def _insert_page_number_field(section) -> None:
+def _insert_page_number_field(section, profile: dict | None = None) -> None:
+    structure = (profile or {}).get("structure") if isinstance((profile or {}).get("structure"), dict) else {}
+    pn = structure.get("page_numbering") if isinstance(structure.get("page_numbering"), dict) else {}
+    ea_font = str(pn.get("font_east_asian") or "宋体")
+    latin_font = str(pn.get("font_latin") or ea_font)
+    font_size = pn.get("font_size_pt") if isinstance(pn.get("font_size_pt"), (int, float)) else 10.5
+    alignment = _NAME_TO_ALIGN.get(str(pn.get("alignment") or "center"), WD_ALIGN_PARAGRAPH.CENTER)
+
     footer = section.footer
     try:
         footer.is_linked_to_previous = False
@@ -1204,15 +1357,10 @@ def _insert_page_number_field(section) -> None:
         pass
     _clear_footer(footer)
     paragraph = footer.add_paragraph()
-    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.alignment = alignment
     _append_field(paragraph, " PAGE ", "1")
     for run in paragraph.runs:
-        _apply_run_font(run, {"font": {}, "font_size_pt": 10.5, "bold": False}, with_bold=False)
-        run.font.name = "宋体"
-        rpr = run._element.rPr
-        if rpr is not None:
-            rfonts = _get_or_add_rfonts(rpr)
-            rfonts.set(qn("w:eastAsia"), "宋体")
+        _apply_run_font(run, {"font": {"latin": latin_font, "east_asian": ea_font}, "font_size_pt": float(font_size), "bold": False}, with_bold=False)
 
 
 def _looks_like_toc_entry(paragraph) -> bool:
@@ -1376,7 +1524,7 @@ def _build_report_docx(job, operations_payload: dict, issues: list[dict], checks
 
     profile = operations_payload.get("profile") or {}
     profile_source = operations_payload.get("profile_source", "builtin")
-    source_label = "内置通用模板" if profile_source == "builtin" else "上传模板（与内置模板合并）"
+    source_label = "内置参考模板" if profile_source == "builtin" else "上传模板（与参考模板合并）"
     source_label += f" / {profile.get('display_name', profile.get('profile_id', ''))}"
 
     _add_heading(document, "一、基本信息")
@@ -1487,7 +1635,7 @@ def _apply_plan(document, plan: list[dict], profile: dict) -> tuple[list[str], i
             index = _target_section_index(target)
             if index is None or not (0 <= index < len(sections)):
                 continue
-            _insert_page_number_field(sections[index])
+            _insert_page_number_field(sections[index], profile)
             applied.append(f"insert_page_number_field:{target}")
         elif op == "replace_toc_field":
             index = _target_paragraph_index(target)
@@ -1519,7 +1667,7 @@ def execute(paper_id: str) -> dict:
     job = _require_job(paper_id)
     if job["status"] == "uploaded" or not job["operations"] or not job["issues"]:
         raise AppError("paper_check_required", "请先完成格式检查再执行修正。")
-    path = Path(job["original_path"])
+    path = _original_path(job)
     if not path.is_file():
         raise AppError("invalid_request", "论文原稿不存在。")
     if _sha256_file(path) != job["sha256"]:
@@ -1597,6 +1745,19 @@ def execute(paper_id: str) -> dict:
     import officedoc
 
     applied_descriptions = _describe_plan(plan)
+    operations_payload["applied"] = applied
+    operations_payload["applied_descriptions"] = applied_descriptions
+    operations_payload["executed_at"] = db.now()
+    operations_payload["checks"] = checks
+    if config.CLOUD:
+        import cloud_files
+        cloud_files.put(f"exports/{corrected_docx.name}", corrected_docx.read_bytes())
+        _update_job(
+            paper_id, status="corrected", corrected_docx=corrected_docx.name, corrected_pdf=None,
+            report_pdf=None, operations=json.dumps(operations_payload, ensure_ascii=False),
+            checks=json.dumps(checks, ensure_ascii=False),
+        )
+        return {"status": "corrected", "corrected_docx": corrected_docx.name, "checks": checks}
     try:
         officedoc.docx_to_pdf(str(corrected_docx), str(corrected_pdf))
     except AppError:
@@ -1604,10 +1765,6 @@ def execute(paper_id: str) -> dict:
             checks + ["修正版 PDF 转换失败"], ensure_ascii=False))
         raise
 
-    operations_payload["applied"] = applied
-    operations_payload["applied_descriptions"] = applied_descriptions
-    operations_payload["executed_at"] = db.now()
-    operations_payload["checks"] = checks
     _build_report_docx(job, operations_payload, issues, checks, applied_descriptions, report_docx)
     try:
         officedoc.docx_to_pdf(str(report_docx), str(report_pdf))

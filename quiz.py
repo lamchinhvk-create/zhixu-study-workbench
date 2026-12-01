@@ -11,6 +11,7 @@ import re
 import config
 import db
 import llm
+import public_demo
 from llm import AppError, ModelOutputInvalid
 
 def _insufficient(total: int) -> str:
@@ -464,6 +465,8 @@ def generate(zone_id: str, mindmap_id: str | None, question_counts=None) -> dict
         _require_mindmap(mindmap_id, zone_id)
     clue_titles = _evidence_clue(mindmap_id)
     query = " ".join(clue_titles) if clue_titles else str(zone["name"])
+    if public_demo.active.get():
+        query = "梯度下降 学习率"
 
     import rag
 
@@ -500,6 +503,11 @@ def generate(zone_id: str, mindmap_id: str | None, question_counts=None) -> dict
     max_tokens = min(8000, max(config.QUIZ_MAX_TOKENS, total * 600))
 
     def call(content: str):
+        if public_demo.active.get():
+            sample = public_demo.quiz_questions(expected_types, mapping)
+            if sample is None:
+                raise AppError("insufficient_evidence", "公开演示的样例练习使用“梯度下降”知识区。")
+            return sample, {}
         return llm.chat_json(
             "quiz",
             content,
@@ -795,6 +803,9 @@ def export_student(quiz_id: str) -> dict:
     docx_path = config.export_dir() / f"{quiz_id}_student.docx"
     pdf_path = config.export_dir() / f"{quiz_id}_student.pdf"
     _build_student_docx(str(zone["name"]), quiz["questions"], str(docx_path))
+
+    if config.CLOUD or public_demo.active.get():
+        return {"docx": str(docx_path.resolve()), "pdf": None}
 
     import officedoc
 

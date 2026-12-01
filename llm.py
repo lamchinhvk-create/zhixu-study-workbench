@@ -73,13 +73,20 @@ def load_skill(skill_key: str) -> Tuple[str, str]:
     return body, sha
 
 
-def get_model_config() -> dict:
+def get_model_config(*, personal_only: bool = False) -> dict:
+    import public_demo
+    if public_demo.active.get():
+        raise ModelNotConfigured("model_not_configured", "公网演示使用示例资料，在线 AI 生成需要在账号版配置模型。")
+    if config.CLOUD:
+        import account_models
+        return account_models.model_config(personal_only=personal_only)
     cfg = config.load_config()
     base_url = (cfg.get("base_url") or "").strip().rstrip("/")
     api_key = (cfg.get("api_key") or "").strip()
     model = (cfg.get("model") or "").strip()
     if not base_url or not api_key or not model:
-        raise ModelNotConfigured("model_not_configured", "未配置模型 API：请到设置填写 base_url、api_key、model。")
+        message = "未配置模型 API：请到设置填写 base_url、api_key、model。"
+        raise ModelNotConfigured("model_not_configured", message)
     return {"base_url": base_url, "api_key": api_key, "model": model}
 
 
@@ -132,8 +139,10 @@ def _post(messages: list[dict], *, max_tokens: int, temperature: float, timeout:
     last_error = ""
     for attempt in (1, 2):
         try:
-            with httpx.Client(timeout=timeout) as client:
+            with httpx.Client(timeout=timeout, trust_env=False, follow_redirects=False) as client:
                 resp = client.post(url, json=payload, headers=headers)
+            if 300 <= resp.status_code < 400:
+                raise ModelRequestFailed("model_request_failed", f"上游返回 HTTP {resp.status_code}（重定向被拒绝）")
             if resp.status_code >= 500:
                 last_error = f"上游返回 HTTP {resp.status_code}"
                 if attempt == 1:
@@ -141,9 +150,8 @@ def _post(messages: list[dict], *, max_tokens: int, temperature: float, timeout:
                     continue
                 raise ModelRequestFailed("model_request_failed", last_error)
             if resp.status_code >= 400:
-                detail = resp.text[:200]
-                raise ModelRequestFailed("model_request_failed", f"上游返回 HTTP {resp.status_code}：{detail}")
-            return resp.json()
+                raise ModelRequestFailed("model_request_failed", f"上游返回 HTTP {resp.status_code}")
+            return _response_data(resp)
         except (httpx.HTTPError, OSError) as exc:
             last_error = f"网络错误：{exc.__class__.__name__}"
             if attempt == 1:
@@ -151,6 +159,16 @@ def _post(messages: list[dict], *, max_tokens: int, temperature: float, timeout:
                 continue
             raise ModelRequestFailed("model_request_failed", last_error) from exc
     raise ModelRequestFailed("model_request_failed", last_error or "模型请求失败")
+
+
+def _response_data(response: httpx.Response) -> dict:
+    try:
+        data = response.json()
+    except ValueError:
+        raise ModelOutputInvalid("model_output_invalid", "模型服务返回了无效的 JSON 响应。") from None
+    if not isinstance(data, dict):
+        raise ModelOutputInvalid("model_output_invalid", "模型服务返回了无效的响应格式。")
+    return data
 
 
 def _message_content(data: dict) -> str:
@@ -249,7 +267,7 @@ def chat_json(skill_key: str, user_content: str, *, kind: str, system_extra: str
 
 
 def test_connection() -> Tuple[bool, str]:
-    cfg = get_model_config()
+    cfg = get_model_config(personal_only=True)
     url = cfg["base_url"] + "/chat/completions"
     payload = {
         "model": cfg["model"],
@@ -260,10 +278,13 @@ def test_connection() -> Tuple[bool, str]:
     payload.update(_deepseek_payload(cfg))
     headers = {"Authorization": f"Bearer {cfg['api_key']}", "Content-Type": "application/json"}
     try:
-        with httpx.Client(timeout=20) as client:
+        with httpx.Client(timeout=20, trust_env=False, follow_redirects=False) as client:
             resp = client.post(url, json=payload, headers=headers)
         if resp.status_code == 200:
+            _message_content(_response_data(resp))
             return True, "连接成功"
-        return False, f"HTTP {resp.status_code}：{resp.text[:200]}"
+        return False, f"上游返回 HTTP {resp.status_code}"
+    except ModelOutputInvalid as exc:
+        return False, exc.message
     except httpx.HTTPError as exc:
         return False, f"网络错误：{exc.__class__.__name__}"

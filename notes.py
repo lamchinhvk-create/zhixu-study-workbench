@@ -74,7 +74,7 @@ def _live_sources(conn: sqlite3.Connection, sources: list, zone_id: str | None,
             row = conn.execute(
                 "SELECT d.id AS document_id, d.filename, c.page, d.ext"
                 " FROM documents d JOIN chunks c ON c.document_id = d.id"
-                " WHERE d.id = ? AND d.zone_id = ? AND c.page IS ? LIMIT 1",
+                " WHERE d.id = ? AND d.zone_id = ? AND c.page IS NOT DISTINCT FROM ? LIMIT 1",
                 (doc_id, zone_id, page),
             ).fetchone()
         if row:
@@ -115,7 +115,8 @@ def save_note(payload: dict, note_id: str | None = None) -> dict:
         raise llm.AppError("invalid_request", "来源列表无效或超出数量上限。")
 
     with db.connect() as conn:
-        conn.execute("BEGIN IMMEDIATE")
+        if not config.CLOUD:
+            conn.execute("BEGIN IMMEDIATE")
         zone_id, node_id = _scope(payload)
         sources = _live_sources(conn, sources, zone_id, node_id, strict=True)
         now = db.now()

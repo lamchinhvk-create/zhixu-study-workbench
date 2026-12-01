@@ -23,7 +23,8 @@ MODES = (MODE_STRUCTURE, MODE_CONCEPT)
 _HEADING_SEP = " > "
 _DEFAULT_TITLE = "资料结构导图"
 _INSUFFICIENT = "当前资料不足以生成导图。"
-_INVALID_FORMAT = "该格式没有可用的标题层级，不能生成结构导图"
+_INVALID_FORMAT = "该格式不支持结构式生成；结构式仅支持 DOCX、Markdown、PPTX。PDF、图片或 TXT 请改用 AI 复习导图。"
+_BODY_GROUP_SIZE = 6
 _ALLOWED_MODEL_STATUS = {"ready", "partial", "insufficient_evidence", "blocked_scope"}
 _MODE = {"llm": "llm", "rule": "rule"}
 _MODEL_ERROR_CODES = {"model_output_invalid", "model_request_failed", "model_not_configured"}
@@ -463,10 +464,56 @@ def _split_heading_path(heading_path: str | None) -> list[str]:
     return [path]
 
 
-def _generate_structure(zone_id: str, docs: list, title: str) -> tuple[list[dict], str, bool]:
-    for doc in docs:
-        if _doc_ext(doc) not in config.OUTLINE_DOC_EXTS:
-            raise AppError("invalid_request", _INVALID_FORMAT)
+def _merge_body_groups(
+    groups: "OrderedDict[tuple[str, str], dict]", limit: int
+) -> "OrderedDict[tuple[str, str], dict]":
+    """把过多的页码节点压缩为连续页区间，保留全部片段。"""
+    items = list(groups.items())
+    if len(items) <= limit:
+        return groups
+    merged: "OrderedDict[tuple[str, str], dict]" = OrderedDict()
+    total = len(items)
+    for index, (key, entry) in enumerate(items):
+        bucket = index * limit // total
+        item = merged.setdefault(bucket, {
+            "first_key": key,
+            "last_key": key,
+            "chunks": [],
+        })
+        item["last_key"] = key
+        item["chunks"].extend(entry["chunks"])
+
+    result: "OrderedDict[tuple[str, str], dict]" = OrderedDict()
+    for bucket, entry in merged.items():
+        first_type, first_value = entry["first_key"]
+        _last_type, last_value = entry["last_key"]
+        items_in_group = entry["chunks"]
+        if first_type == "page":
+            first_page = int(first_value)
+            last_page = int(last_value)
+            title = (f"第 {first_page}–{last_page} 页"
+                     if first_page != last_page else f"第 {first_page} 页")
+            group_key = ("page-range", f"{first_page}-{last_page}")
+        else:
+            title = f"内容 {bucket + 1}"
+            group_key = ("body-range", f"{first_value}-{last_value}")
+        result[group_key] = {"title": title, "chunks": items_in_group}
+    return result
+
+
+def _generate_structure(
+    zone_id: str,
+    docs: list,
+    title: str,
+    *,
+    require_outline: bool = True,
+    include_body: bool = False,
+    max_nodes: int | None = None,
+) -> tuple[list[dict], str, bool]:
+    if require_outline:
+        for doc in docs:
+            if _doc_ext(doc) not in config.OUTLINE_DOC_EXTS:
+                raise AppError("invalid_request", _INVALID_FORMAT)
     chunks = _chunks_of_docs(zone_id, [doc["id"] for doc in docs])
     if not chunks:
         raise AppError("insufficient_evidence", _INSUFFICIENT)
@@ -481,20 +528,23 @@ def _generate_structure(zone_id: str, docs: list, title: str) -> tuple[list[dict
         "origin": "ai",
         "unverified": 0,
     }]
+    body_budget = None
+    if include_body and max_nodes:
+        body_budget = max(1, (max_nodes - 1 - len(docs)) // max(1, len(docs)))
 
     for doc in docs:
         doc_chunks = [c for c in chunks if c["document_id"] == doc["id"]]
         if not doc_chunks:
             continue
         doc_key = _sha12(f"{zone_id}|{doc['id']}|")
-        loose_ids = [c["id"] for c in doc_chunks if not _clean_text(c["heading_path"])]
+        unheaded_chunks = [c for c in doc_chunks if not _clean_text(c["heading_path"])]
         nodes.append({
             "node_key": doc_key,
             "parent_key": "root",
             "title": str(doc["filename"]),
             "note": "",
             "source_document_id": doc["id"],
-            "source_chunk_ids": loose_ids,
+            "source_chunk_ids": [c["id"] for c in unheaded_chunks],
             "origin": "ai",
             "unverified": 0,
         })
@@ -526,7 +576,46 @@ def _generate_structure(zone_id: str, docs: list, title: str) -> tuple[list[dict
                 "origin": "ai",
                 "unverified": 0,
             })
-    return nodes, "ready", False
+
+        if include_body and unheaded_chunks:
+            # PDF/TXT 等没有标题层级的资料：按页码分组；无页码时每 6 个片段一组。
+            groups: "OrderedDict[tuple[str, str], dict]" = OrderedDict()
+            body_index = 0
+            for chunk in unheaded_chunks:
+                page = chunk["page"]
+                if page is not None:
+                    group_key = ("page", str(page))
+                    group_title = f"第 {page} 页"
+                else:
+                    group_no = body_index // _BODY_GROUP_SIZE
+                    body_index += 1
+                    group_key = ("body", str(group_no))
+                    group_title = f"内容 {group_no + 1}"
+                entry = groups.setdefault(group_key, {"title": group_title, "chunks": []})
+                entry["chunks"].append(chunk)
+            if body_budget and len(groups) > body_budget:
+                groups = _merge_body_groups(groups, body_budget)
+            for (group_type, group_value), entry in groups.items():
+                items = entry["chunks"]
+                first = items[0]
+                nodes.append({
+                    "node_key": _sha12(
+                        f"{zone_id}|{doc['id']}|body|{group_type}|{group_value}"
+                    ),
+                    "parent_key": doc_key,
+                    "title": entry["title"],
+                    "note": _clean_text(first["text"])[:80],
+                    "source_document_id": doc["id"],
+                    "source_chunk_ids": [chunk["id"] for chunk in items],
+                    "origin": "ai",
+                    "unverified": 0,
+                })
+
+    truncated = False
+    if max_nodes and len(nodes) > max_nodes:
+        nodes = nodes[:max_nodes]
+        truncated = True
+    return nodes, ("partial" if truncated else "ready"), truncated
 
 
 # ---------------------------------------------------------------------------
@@ -853,6 +942,26 @@ def _generate_concept(zone_id: str, docs: list, title: str):
     return nodes, status, truncated, warning
 
 
+def _generate_rule_fallback(zone_id: str, docs: list, title: str, cause: AppError):
+    """模型失败后按正文生成规则导图；PDF 按页、无页码资料按片段分组。"""
+    try:
+        nodes, status, truncated = _generate_structure(
+            zone_id,
+            docs,
+            title,
+            require_outline=False,
+            include_body=True,
+            max_nodes=config.MINDMAP_MAX_NODES,
+        )
+    except AppError as fallback_exc:
+        raise AppError(
+            fallback_exc.code,
+            f"AI 生成失败（{cause.message}）；正文规则回退也失败（{fallback_exc.message}）",
+        ) from fallback_exc
+    warning = f"AI 生成失败（{cause.message}），已按资料正文生成规则版导图。"
+    return nodes, status, truncated, warning
+
+
 # ---------------------------------------------------------------------------
 # 对外接口
 # ---------------------------------------------------------------------------
@@ -875,9 +984,10 @@ def generate(zone_id: str, document_ids: list[str], title: str, mode: str) -> di
         except AppError as exc:
             if exc.code not in _MODEL_ERROR_CODES:
                 raise
-            nodes, status, truncated = _generate_structure(zone_id, docs, map_title)
+            nodes, status, truncated, warning = _generate_rule_fallback(
+                zone_id, docs, map_title, exc
+            )
             method = _MODE["rule"]
-            warning = f"AI 生成失败（{exc.message}），已用结构式生成。"
 
     mindmap_id = db.new_id()
     now = db.now()
@@ -1171,9 +1281,10 @@ def regenerate(mindmap_id: str) -> dict:
         except AppError as exc:
             if exc.code not in _MODEL_ERROR_CODES:
                 raise
-            new_nodes, _status, _truncated = _generate_structure(zone_id, docs, title)
+            new_nodes, _status, _truncated, warning = _generate_rule_fallback(
+                zone_id, docs, title, exc
+            )
             method = _MODE["rule"]
-            warning = f"AI 生成失败（{exc.message}），已用结构式生成。"
 
     merged, kept_user, removed = _merge_regenerated(old_rows, new_nodes)
     node_keys = {row["node_key"] for row in merged}

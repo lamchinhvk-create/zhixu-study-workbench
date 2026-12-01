@@ -15,3 +15,5 @@ _backup/
 /zhixu_*/
 /.opencode/
 /codex/
+.vercel/
+/supabase/.temp/

@@ -120,6 +120,45 @@ class ChatPagePreviews(unittest.TestCase):
         self.assertIn(citation["document_id"], (pdf_id, ppt_id))
         self.assertEqual(citation["page"], 2)
 
+    def test_selected_page_is_the_only_evidence_and_must_be_in_scope(self):
+        zone = self.create_zone("本页学习")
+        node = self.client.post("/api/nodes", json={"zone_id": zone, "name": "本章"}).json()["id"]
+        with pymupdf.open() as pdf:
+            for text in ("First page has exclusive alpha text", "Second page has exclusive beta text"):
+                pdf.new_page().insert_text((50, 50), text)
+            pdf_data = pdf.tobytes()
+        document = self.upload(zone, "study.pdf", pdf_data, node)
+        outside = self.upload(zone, "outside.pdf", pdf_data + b"\n")
+        conversation = self.client.post("/api/conversations", json={"zone_id": zone, "node_id": node}).json()["id"]
+        route = f"/api/conversations/{conversation}/documents"
+
+        preview = self.client.get(f"{route}/{document}/pages/2/text")
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertIn("exclusive beta", preview.json()["text"])
+        self.assertNotIn("exclusive alpha", preview.json()["text"])
+        self.assertEqual(self.client.get(f"{route}/{outside}/pages/2/text").status_code, 404)
+        self.assertEqual(self.client.get(f"{route}/{document}/pages/3/text").status_code, 404)
+
+        payload = {"conversation_id": conversation, "question": "Explain this page",
+                   "source_document_id": document, "source_page": 2}
+        self.assertEqual(self.client.post("/api/chat", json={**payload, "source_document_id": outside}).status_code, 404)
+        self.assertEqual(self.client.post("/api/chat", json={**payload, "source_page": True}).status_code, 400)
+        self.assertEqual(self.client.post("/api/chat", json={**payload, "source_page": None}).status_code, 400)
+        self.assertEqual(self.client.get(f"/api/conversations/{conversation}/messages").json(), [])
+
+        answer = {"status": "answered", "answer": "Page summary.[e1]", "citations": ["e1"]}
+        with patch.object(self.app.llm, "chat_json", return_value=(answer, {})) as model:
+            response = self.client.post("/api/chat?stream=true", json=payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        evidence = model.call_args.kwargs["system_extra"]
+        self.assertIn("exclusive beta", evidence)
+        self.assertNotIn("exclusive alpha", evidence)
+        events = [json.loads(line) for line in response.text.splitlines()]
+        self.assertEqual(events[0]["message"]["retrieved_pages"], [
+            {"document_id": document, "filename": "study.pdf", "ext": ".pdf", "page": 2},
+        ])
+        self.assertEqual(events[1]["result"]["citations"][0]["page"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
