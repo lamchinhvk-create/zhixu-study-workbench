@@ -33,9 +33,9 @@
 
 ## 反馈问题与课堂音频
 
-先在独立预览项目应用 `20261201140000_feedback_and_transcriptions.sql`。迁移新增反馈表、转写任务表和私有音频桶，既有资料桶继续使用原配置。在 Vercel Preview 设置 `ZHIXU_FEEDBACK_ENABLED=1`。开发人员可用授权的 Supabase SQL Editor 在 `zhixu.feedback` 核对测试反馈的编号、时间和正文，确认后再启用正式环境。
+反馈功能使用独立的 `20261201140000_workspace_feedback.sql`。先在预览数据库应用迁移，在 Vercel Preview 设置 `ZHIXU_FEEDBACK_ENABLED=1`，再登录提交一条测试反馈。核对 `zhixu.feedback` 中的反馈编号、时间和正文后，在生产数据库应用同一迁移并启用正式环境。
 
-录音功能需要常驻 Python 3.11+ 进程。给迁移创建的 `zhixu_audio_worker` PostgreSQL 角色启用 LOGIN 并设置独立密码，连接串参考上面的事务池配置。另预建一个专用 Supabase Auth 账号，确认邮箱，并在服务端将其 `app_metadata.zhixu_audio_worker` 设置为 JSON 布尔值 `true`。这个账号只用于音频桶的读取和清理。保持它的 `zhixu_invited` 未设置。音频桶及 Storage 全局上限应至少支持 45 MiB。
+录音功能需要常驻 Python 3.11+ 进程。识别主机准备就绪后再应用 `20261201140100_classroom_transcriptions.sql`，该迁移新增转写任务表、Worker 角色和私有音频桶。给迁移创建的 `zhixu_audio_worker` PostgreSQL 角色启用 LOGIN 并设置独立密码，连接串参考上面的事务池配置。另预建一个专用 Supabase Auth 账号，确认邮箱，并在服务端将其 `app_metadata.zhixu_audio_worker` 设置为 JSON 布尔值 `true`。这个账号只用于音频桶的读取和清理。保持它的 `zhixu_invited` 未设置。音频桶及 Storage 全局上限应至少支持 45 MiB。
 
 在识别主机配置以下环境变量。
 
