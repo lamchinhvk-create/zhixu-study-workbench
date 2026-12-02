@@ -31,6 +31,29 @@
 
 云端受邀账号在「设置」里保存自己的模型地址、模型名称与 API Key，再测试已保存配置。个人密钥以 AES-GCM 密文保存到该账号的 `zhixu.settings` 行，绑定账号和接口地址。浏览器只收到是否配置的状态，可保留、替换或移除密钥。修改接口地址时须重新填写密钥，或先移除原密钥。生产和预览共享数据库时，部署须使用同一把加密密钥。轮换前应安排已有密文迁移或安排账号重新填写密钥。
 
+## 反馈问题与课堂音频
+
+先在独立预览项目应用 `20261201140000_feedback_and_transcriptions.sql`。迁移新增反馈表、转写任务表和私有音频桶，既有资料桶继续使用原配置。在 Vercel Preview 设置 `ZHIXU_FEEDBACK_ENABLED=1`。开发人员可用授权的 Supabase SQL Editor 在 `zhixu.feedback` 核对测试反馈的编号、时间和正文，确认后再启用正式环境。
+
+录音功能需要常驻 Python 3.11+ 进程。给迁移创建的 `zhixu_audio_worker` PostgreSQL 角色启用 LOGIN 并设置独立密码，连接串参考上面的事务池配置。另预建一个专用 Supabase Auth 账号，确认邮箱，并在服务端将其 `app_metadata.zhixu_audio_worker` 设置为 JSON 布尔值 `true`。这个账号只用于音频桶的读取和清理。保持它的 `zhixu_invited` 未设置。音频桶及 Storage 全局上限应至少支持 45 MiB。
+
+在识别主机配置以下环境变量。
+
+| 变量 | 用途 |
+| --- | --- |
+| `ZHIXU_AUDIO_DATABASE_URL` | 专用 `zhixu_audio_worker` 事务池连接串 |
+| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` | 与在线版相同的项目和公开密钥 |
+| `ZHIXU_AUDIO_WORKER_EMAIL` / `ZHIXU_AUDIO_WORKER_PASSWORD` | 专用 Auth 账号凭据，只配置在识别主机 |
+
+```sh
+python -m pip install -r requirements-transcription.txt
+python -m transcription_worker
+```
+
+配置进程管理器自动重启并持久缓存模型。首次运行识别会下载 Whisper small 模型。先在 Vercel Preview 设置 `ZHIXU_TRANSCRIPTION_ENABLED=1`，用两个测试账号验证签名直传、账号隔离、转写、插入笔记和清理。使用目标主机跑通一份接近 90 分钟、低于 45 MiB 的样例，记录耗时与术语表现，再启用正式环境。关闭入口后可保留进程运行，处理已提交任务和临时文件。
+
+TUS 浏览器组件是 `tus-js-client` 4.3.1，MIT 许可证随 `web/vendor/tus` 一并分发。
+
 ## 在本机验证受邀账号
 
 依赖安装后，在项目目录打开 PowerShell，将示例值替换成 Supabase 项目的 API 地址、publishable key 和测试用户的 UUID。以下命令使用单独的临时数据目录，并按账号存储 SQLite 数据和本机文件。

@@ -32,6 +32,16 @@ python -m venv .venv
 
 浏览器打开 <http://127.0.0.1:8788>。首次启动自动创建空的 `data/` 数据库（0 条业务数据）。
 
+### 本机录音文件转写
+
+在项目目录安装可选识别组件，然后重启知序。
+
+```powershell
+.venv\Scripts\python.exe -m pip install -r requirements-transcription.txt
+```
+
+进入「学霸笔记 → 课堂录音转写 → 上传录音转文字」，选择 MP3、M4A 或 WAV 文件。单个文件最长 90 分钟且不超过 45 MiB。首次识别需要下载 Whisper small 模型，之后由本机处理音频。结果可以校对、复制、下载为 TXT 或写入笔记。临时转写记录保存 7 天，任务结束后清理上传的副本。
+
 ## 3. 首次配置
 
 1. 打开「设置」，填写 `base_url`、`api_key`、`model`（DeepSeek 官方：`base_url=https://api.deepseek.com`、`model=deepseek-flash`，即 V4.1 Flash；其他 OpenAI 兼容厂商按各自文档填写）；

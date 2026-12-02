@@ -26,11 +26,13 @@ from starlette.concurrency import run_in_threadpool
 
 import auth
 import account_models
+import classroom
 import cloud_db
 import cloud_files
 import config
 import db
 import llm
+import local_transcription
 import mindmap
 import notes
 import officedoc
@@ -42,6 +44,14 @@ import tree
 
 ERROR_STATUS = {
     "invalid_request": 400,
+    "online_feature_unavailable": 503,
+    "local_transcription_unavailable": 503,
+    "audio_unsupported": 415,
+    "audio_too_large": 413,
+    "audio_upload_conflict": 409,
+    "audio_upload_incomplete": 409,
+    "audio_upload_expired": 410,
+    "transcription_not_found": 404,
     "zone_duplicate": 409,
     "zone_not_found": 404,
     "zone_not_empty": 409,
@@ -195,9 +205,16 @@ _SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
 }
+_WORKSPACE_ASSETS = {
+    "workspace.js": "application/javascript",
+    "workspace.css": "text/css",
+    "workspace-theme.css": "text/css",
+}
 _PUBLIC_ROUTES = {
     ("GET", "/"), ("GET", "/api/auth/session"),
     ("POST", "/api/auth/login"), ("POST", "/api/auth/logout"),
+    ("GET", "/vendor/tus/tus.min.js"),
+    *(("GET", f"/workspace-assets/{name}") for name in _WORKSPACE_ASSETS),
 }
 _LOCAL_PRIMARY_ROUTES = {
     ("PUT", "/api/settings"), ("POST", "/api/settings/test"), ("POST", "/api/settings/pdf-test"),
@@ -215,7 +232,8 @@ def _host_name(value: str) -> str:
 
 def _request_guard_error(host: str, origin: str | None, sec_fetch_site: str | None,
                          content_length: str | None, *,
-                         public_demo_navigation: bool = False) -> tuple[int, str, str] | None:
+                         public_demo_navigation: bool = False,
+                         local_audio_upload: bool = False) -> tuple[int, str, str] | None:
     allowed_hosts = set(_ALLOWED_HOSTS)
     if config.CLOUD:
         allowed_hosts.update(_host_name(os.environ[key]) for key in (
@@ -237,6 +255,12 @@ def _request_guard_error(host: str, origin: str | None, sec_fetch_site: str | No
         length = 0
     if config.CLOUD and length > config.CLOUD_REQUEST_BYTES:
         return 413, "invalid_request", "在线接口请求体超过 4MB。"
+    if local_audio_upload:
+        if length <= 0:
+            return 411, "invalid_request", "请从录音上传入口选择文件后上传。"
+        if length > classroom.MAX_AUDIO_BYTES + 64 * 1024:
+            return 413, "audio_too_large", "本机录音上传上限为 45 MiB。"
+        return None
     if length > config.REQUEST_MAX_BYTES:
         return 413, "invalid_request", "请求体超过 25MB 上限。"
     return None
@@ -278,6 +302,7 @@ class LocalRequestGuard:
             request.headers.get("sec-fetch-site"),
             request.headers.get("content-length"),
             public_demo_navigation=public_demo_navigation,
+            local_audio_upload=not config.CLOUD and route == ("POST", "/api/transcriptions/file"),
         )
         if blocked is not None:
             status, code, message = blocked
@@ -399,7 +424,16 @@ async def _unhandled(_: Request, exc: Exception):
 
 @app.get("/api/auth/session")
 async def auth_session(request: Request):
-    return request.app.state.auth.status(request.state.auth_user)
+    return _session_status(request.app.state.auth, request.state.auth_user)
+
+
+def _session_status(login, user):
+    status = login.status(user)
+    if user is not None and config.CLOUD:
+        status["features"] = {
+            feature: True for feature in ("feedback", "transcription") if classroom.available(feature)
+        }
+    return status
 
 
 @app.post("/api/auth/login")
@@ -424,7 +458,37 @@ async def auth_login(request: Request, response: Response):
         return _auth_error(exc)
     response.set_cookie(auth.COOKIE, token, max_age=user.session_seconds, httponly=True,
                         samesite="strict", secure=config.CLOUD or request.url.scheme == "https")
-    return login.status(user)
+    return _session_status(login, user)
+
+
+@app.post("/api/feedback")
+def submit_feedback(payload: dict | None = Body(default=None)):
+    return classroom.submit_feedback(_body(payload))
+
+
+@app.post("/api/transcriptions", status_code=201)
+def begin_transcription(payload: dict | None = Body(default=None)):
+    return classroom.begin_transcription(_body(payload))
+
+
+@app.post("/api/transcriptions/file", status_code=202)
+def upload_local_transcription(file: UploadFile = File(...)):
+    return local_transcription.submit(file.filename, file.size, file.file)
+
+
+@app.get("/api/transcriptions")
+def list_transcriptions():
+    return classroom.transcriptions() if config.CLOUD else local_transcription.list_jobs()
+
+
+@app.get("/api/transcriptions/{job_id}")
+def read_transcription(job_id: str):
+    return classroom.transcription(job_id) if config.CLOUD else local_transcription.read_job(job_id)
+
+
+@app.post("/api/transcriptions/{job_id}/complete-upload", status_code=202)
+def complete_transcription_upload(job_id: str):
+    return classroom.complete_upload(job_id)
 
 
 @app.post("/api/auth/logout")
@@ -453,6 +517,7 @@ def health():
         "fts5": not config.CLOUD,
         "cloud": config.CLOUD,
         "public_demo": public_demo.active.get(),
+        "local_transcription": local_transcription.available(),
     }
 
 
@@ -1497,6 +1562,13 @@ def clear_data(payload: dict | None = Body(default=None)):
 @app.get("/")
 def index():
     return _frontend_page("index.html")
+
+
+@app.get("/workspace-assets/{filename}", include_in_schema=False)
+def workspace_asset(filename: str):
+    if filename not in _WORKSPACE_ASSETS:
+        return Response(status_code=404)
+    return FileResponse(config.WEB_DIR / filename, media_type=_WORKSPACE_ASSETS[filename])
 
 
 def _frontend_page(filename: str):

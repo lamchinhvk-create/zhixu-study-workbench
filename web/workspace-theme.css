@@ -1,0 +1,1108 @@
+/* =============================================================================
+   workspace-theme.css — AnuPpuccin 风格工作区主题（zhixu-study-workbench/web/index.html）
+   -----------------------------------------------------------------------------
+   激活方式（由父代理注入 html 属性）：
+     <html data-workspace-theme="anu-light">   浅色暖纸
+     <html data-workspace-theme="anu-dark">    深色蓝灰（Catppuccin Mocha）
+
+   未设置该属性（original / default）时，本文件不匹配任何选择器，
+   原有外观 100% 保留。加载顺序：本文件经 <link> 在内联 <style> 之后加载，
+   同权重选择器后写生效；所有规则再额外带 html[data-workspace-theme] 前缀，
+   权重亦高于原内联样式。
+
+   设计约定：
+   1. 只改颜色 / 边框 / 阴影 / 原生控件配色，不改布局、尺寸、DOM 与交互；
+   2. 一切以 CSS 变量为源头（--surface / --surface-soft / --ink / --muted /
+      --primary / --primary-dark / --primary-soft / --border / --accent /
+      --danger …），功能区继承变量即自动换肤，无需单独写功能区样式；
+   3. 思维导图节点与画布（#mapViewport[data-theme]、.map-node、.map-text、
+      .canvas-scroll）以及学霸笔记纸张（.scholar-notebook / .scholar-paper /
+      .scholar-leaf / .scholar-journal / .scholar-cover）属于「内容」，
+      保持其自身主题与纸张渲染，不在此重着色；
+   4. 知识库「星图」是刻意的深色嵌板（星图语义），浅色主题下同样保持深色，
+      仅把色调由蓝墨改为暖紫墨；图例分类点仍为内联淡彩。
+   ========================================================================== */
+
+/* =============================================================================
+   0 · 设计令牌 —— 浅色暖纸（AnuPpuccin Light：奶油纸 + 淡紫交互 + 少量暖彩）
+   ============================================================================= */
+html[data-workspace-theme="anu-light"] {
+  color-scheme: light;
+
+  /* 纸面 · 文字 */
+  --page-bg: #f2eadc;
+  --surface: #fffaf3;
+  --surface-soft: #f7efe2;
+  --sunken: #efe3d2;
+  --hover: #f6edde;
+  --ink: #3c3648;
+  --ink-soft: #4d4659;
+  --muted: #6a6072;
+  --muted-2: #7a7083;
+  --placeholder: #7a7083;
+
+  /* 线 · 阴影 */
+  --border: #e6d8c4;
+  --border-strong: #d5c2a7;
+  --shadow: 0 1px 2px rgba(74, 58, 36, .06), 0 6px 18px rgba(74, 58, 36, .05);
+  --shadow-lift: 0 20px 52px rgba(52, 38, 22, .16);
+  --scrim: rgba(40, 33, 27, .38);
+
+  /* 主色：淡紫（选中态 / 链接 / 主按钮） */
+  --primary: #6b5a8c;
+  --primary-dark: #52446d;
+  --primary-soft: #ece4f2;
+  --primary-border: #d8cae5;
+  --primary-fill: #6b5a8c;
+  --on-primary: #fffaf3;
+  --ring: rgba(107, 90, 140, .16);
+
+  /* 暖橙（提醒 / 分类） */
+  --accent: #a76a3f;
+  --accent-soft: #f9ecdf;
+  --accent-ink: #7d4a22;
+  --accent-border: #ecd9bd;
+
+  /* 危险 */
+  --danger: #a63f44;
+  --danger-soft: #fbe9e7;
+  --danger-ink: #91373d;
+  --danger-border: #f0cec9;
+  --danger-fill: #a63f44;
+  --on-danger: #fffaf3;
+
+  /* 成功（就绪 / 模型可用） */
+  --ok: #4a7f63;
+  --ok-soft: #e7f0e7;
+  --ok-ink: #3a6550;
+  --ok-border: #cfe0d3;
+
+  /* 交互细节 */
+  --sel: #ded1ee;
+  --sel-ink: #2f2a3d;
+  --scroll-thumb: #cdbda6;
+  --scroll-track: transparent;
+  --toast-bg: #35303f;
+  --toast-ink: #fbf7f0;
+  --desk: #efe5d5;
+
+  /* 登录页背景光 */
+  --auth-glow-a: rgba(122, 99, 168, .16);
+  --auth-glow-b: rgba(167, 106, 63, .12);
+  --auth-grid: #d3c3ac;
+
+  /* 少量彩色分类（图例 / 图标） */
+  --cat-lavender: #7a63a8;
+  --cat-blue: #4a6f9c;
+  --cat-green: #5b7f6a;
+  --cat-peach: #b4763f;
+  --cat-mauve: #9a5c86;
+
+  /* 知识库星图：深色嵌板 · 暖紫墨 */
+  --kg-shell: #221f31;
+  --kg-field: #1d1a2b;
+  --kg-glow: rgba(203, 166, 247, .13);
+  --kg-dot: #a89cc4;
+  --kg-line: #3a3554;
+  --kg-panel: #2a2439;
+  --kg-panel-2: #2f2840;
+  --kg-ink: #ded7f0;
+  --kg-ink-strong: #f4efff;
+  --kg-ink-muted: #a89fc0;
+  --kg-input-bg: #241f33;
+  --kg-input-border: #4a4266;
+  --kg-btn-bg: #2a2439;
+  --kg-btn-border: #4a4266;
+  --kg-btn-ink: #d6cee9;
+  --kg-btn-hover-border: #9d94c9;
+  --kg-btn-hover-ink: #f4efff;
+  --kg-pressed-bg: #3a3154;
+  --kg-pressed-border: #8b7fb8;
+  --kg-pressed-ink: #eae3ff;
+  --kg-accent: #9ddcce;
+  --kg-label: #e4dcf5;
+  --kg-label-halo: #1d1a2b;
+  --kg-zone-label: #f2e4c8;
+  --kg-node-core: #241f31;
+  --kg-zone-core: #2e2839;
+  --kg-zone-border: #a4885d;
+  --kg-hub: #4a4258;
+  --kg-overlay: rgba(24, 21, 36, .93);
+  --kg-shadow: 0 10px 25px rgba(4, 2, 10, .55);
+  --kg-doc-bg: #221e30;
+  --kg-doc-line: #332d47;
+  --kg-doc-hover: #2c2640;
+  --kg-doc-name: #e0d9f0;
+  --kg-doc-meta: #9a91b3;
+  --kg-ico-bg: #2c3350;
+  --kg-ico-ink: #9cc4ff;
+  --kg-ico-md-bg: #2a3c34;
+  --kg-ico-md-ink: #9df1d8;
+  --kg-ico-pdf-bg: #3d2a30;
+  --kg-ico-pdf-ink: #ffaaa4;
+  --kg-ico-pptx-bg: #3d3326;
+  --kg-ico-pptx-ink: #ffc98d;
+  --kg-picker-bg: #221e30;
+  --kg-picker-border: #453e60;
+  --kg-actions-ink: #9a91b3;
+}
+
+/* =============================================================================
+   0b · 设计令牌 —— 深色蓝灰（Catppuccin Mocha）
+   ============================================================================= */
+html[data-workspace-theme="anu-dark"] {
+  color-scheme: dark;
+
+  /* 蓝灰层次：crust / base / mantle / surface0 */
+  --page-bg: #11111b;
+  --surface: #1e1e2e;
+  --surface-soft: #26263a;
+  --sunken: #181825;
+  --hover: #2c2c44;
+  --ink: #cdd6f4;
+  --ink-soft: #bac2de;
+  --muted: #a6adc8;
+  --muted-2: #848aa2;
+  --placeholder: #8388a6;
+
+  --border: #2d2d45;
+  --border-strong: #414160;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .3);
+  --shadow-lift: 0 24px 60px rgba(0, 0, 0, .55);
+  --scrim: rgba(9, 9, 15, .62);
+
+  /* 主色：Mocha lavender（浅底深字 / 深底浅字互逆） */
+  --primary: #b4befe;
+  --primary-dark: #dfe1ff;
+  --primary-soft: #2b2a46;
+  --primary-border: #47456e;
+  --primary-fill: #b4befe;
+  --on-primary: #11111b;
+  --ring: rgba(180, 190, 254, .22);
+
+  --accent: #fab387;
+  --accent-soft: #35292e;
+  --accent-ink: #fbc8a8;
+  --accent-border: #4d3a35;
+
+  --danger: #f38ba8;
+  --danger-soft: #3a2430;
+  --danger-ink: #f9bccb;
+  --danger-border: #57303f;
+  --danger-fill: #f38ba8;
+  --on-danger: #11111b;
+
+  --ok: #a6e3a1;
+  --ok-soft: #23342a;
+  --ok-ink: #c3efbf;
+  --ok-border: #3b5646;
+
+  --sel: #4a4470;
+  --sel-ink: #f2efff;
+  --scroll-thumb: #414160;
+  --scroll-track: transparent;
+  --toast-bg: #2a2a40;
+  --toast-ink: #e6e9ff;
+  --desk: #14141f;
+
+  --auth-glow-a: rgba(203, 166, 247, .18);
+  --auth-glow-b: rgba(137, 180, 250, .12);
+  --auth-grid: #2a2a40;
+
+  --cat-lavender: #cba6f7;
+  --cat-blue: #89b4fa;
+  --cat-green: #a6e3a1;
+  --cat-peach: #fab387;
+  --cat-mauve: #f5c2e7;
+
+  /* 知识库星图：Mocha 夜空 */
+  --kg-shell: #11111b;
+  --kg-field: #15151f;
+  --kg-glow: rgba(203, 166, 247, .14);
+  --kg-dot: #6f6a92;
+  --kg-line: #2c2c44;
+  --kg-panel: #181825;
+  --kg-panel-2: #1e1e2e;
+  --kg-ink: #cdd6f4;
+  --kg-ink-strong: #e9ecff;
+  --kg-ink-muted: #a6adc8;
+  --kg-input-bg: #1e1e2e;
+  --kg-input-border: #3a3a55;
+  --kg-btn-bg: #1e1e2e;
+  --kg-btn-border: #3a3a55;
+  --kg-btn-ink: #c9d1ee;
+  --kg-btn-hover-border: #8b8fc4;
+  --kg-btn-hover-ink: #f0f2ff;
+  --kg-pressed-bg: #34304f;
+  --kg-pressed-border: #8f8cd0;
+  --kg-pressed-ink: #e6e3ff;
+  --kg-accent: #94e2d5;
+  --kg-label: #cdd6f4;
+  --kg-label-halo: #11111b;
+  --kg-zone-label: #f5e8ce;
+  --kg-node-core: #1e1e2e;
+  --kg-zone-core: #313244;
+  --kg-zone-border: #b99a63;
+  --kg-hub: #3a3a4e;
+  --kg-overlay: rgba(17, 17, 27, .93);
+  --kg-shadow: 0 10px 25px rgba(0, 0, 0, .6);
+  --kg-doc-bg: #15151f;
+  --kg-doc-line: #26263b;
+  --kg-doc-hover: #222232;
+  --kg-doc-name: #dcecf4;
+  --kg-doc-meta: #8d93ad;
+  --kg-ico-bg: #2a3048;
+  --kg-ico-ink: #89b4fa;
+  --kg-ico-md-bg: #22362f;
+  --kg-ico-md-ink: #a6e3a1;
+  --kg-ico-pdf-bg: #3a2430;
+  --kg-ico-pdf-ink: #f38ba8;
+  --kg-ico-pptx-bg: #3a2c22;
+  --kg-ico-pptx-ink: #fab387;
+  --kg-picker-bg: #1e1e2e;
+  --kg-picker-border: #3a3a55;
+  --kg-actions-ink: #9399b2;
+}
+
+/* =============================================================================
+   1 · 基线：文本、选区、滚动条、原生控件、自动填充
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] { scrollbar-color: var(--scroll-thumb) var(--scroll-track); caret-color: var(--primary); }
+html[data-workspace-theme^="anu-"] body { background: var(--page-bg); color: var(--ink); }
+html[data-workspace-theme^="anu-"] ::selection { background: var(--sel); color: var(--sel-ink); }
+html[data-workspace-theme^="anu-"] ::placeholder { color: var(--placeholder); opacity: 1; }
+html[data-workspace-theme^="anu-"] :focus-visible { outline-color: var(--primary); }
+html[data-workspace-theme^="anu-"] a { color: var(--primary); }
+html[data-workspace-theme^="anu-"] .muted,
+html[data-workspace-theme^="anu-"] .hint,
+html[data-workspace-theme^="anu-"] .page-sub,
+html[data-workspace-theme^="anu-"] .side-empty,
+html[data-workspace-theme^="anu-"] .chat-empty,
+html[data-workspace-theme^="anu-"] .drawer-empty,
+html[data-workspace-theme^="anu-"] .empty-inline,
+html[data-workspace-theme^="anu-"] .loading-row { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .empty { background: var(--surface); border-color: var(--border-strong); color: var(--muted); }
+html[data-workspace-theme^="anu-"] .inline-error { background: var(--danger-soft); color: var(--danger-ink); }
+
+html[data-workspace-theme^="anu-"] input:-webkit-autofill,
+html[data-workspace-theme^="anu-"] input:-webkit-autofill:hover,
+html[data-workspace-theme^="anu-"] input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset;
+  caret-color: var(--ink);
+}
+
+/* =============================================================================
+   2 · 外壳：顶栏 / 侧栏 / 导航（面板窄缝 = 纸 vs 纸面 1px 细线）
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .topbar {
+  background: var(--surface);
+  border-bottom-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .sidebar {
+  background: var(--surface);
+  border-right-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .topbar-sep,
+html[data-workspace-theme^="anu-"] .sidebar-divider { background: var(--border); }
+html[data-workspace-theme^="anu-"] .brand-mark {
+  background: var(--primary-fill);
+  color: var(--on-primary);
+  box-shadow: 0 2px 8px var(--ring);
+}
+html[data-workspace-theme^="anu-"] .zone-chip {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+html[data-workspace-theme^="anu-"] .zone-chip::before { background: var(--primary); }
+html[data-workspace-theme^="anu-"] .user-chip { background: var(--primary-soft); color: var(--primary-dark); }
+html[data-workspace-theme^="anu-"] .side-nav button { color: var(--ink-soft); }
+html[data-workspace-theme^="anu-"] .nav-ico { color: var(--primary); }
+html[data-workspace-theme^="anu-"] .model-state { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .model-state::before { background: var(--border-strong); }
+html[data-workspace-theme^="anu-"] .model-state.ok { color: var(--ok-ink); }
+html[data-workspace-theme^="anu-"] .model-state.ok::before { background: var(--ok); }
+html[data-workspace-theme^="anu-"] .model-state.off { color: var(--danger-ink); }
+html[data-workspace-theme^="anu-"] .model-state.off::before { background: var(--danger); }
+
+html[data-workspace-theme^="anu-"] .conv-item:hover { background: var(--surface-soft); }
+html[data-workspace-theme^="anu-"] .conv-item.active {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+}
+html[data-workspace-theme^="anu-"] .conv-title { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .conv-meta { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .conv-del { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .conv-del:hover { background: var(--danger-soft); color: var(--danger-ink); }
+html[data-workspace-theme^="anu-"] .side-nav button:hover { background: var(--surface-soft); }
+html[data-workspace-theme^="anu-"] .side-nav button.active {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+
+/* =============================================================================
+   3 · 控件：按钮 / 徽章 / 卡片 / 表单 / 进度
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] input,
+html[data-workspace-theme^="anu-"] select,
+html[data-workspace-theme^="anu-"] textarea {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+html[data-workspace-theme^="anu-"] input:focus,
+html[data-workspace-theme^="anu-"] select:focus,
+html[data-workspace-theme^="anu-"] textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+html[data-workspace-theme^="anu-"] input[type="file"] { background: var(--surface-soft); color: var(--ink); }
+html[data-workspace-theme^="anu-"] input[type="radio"],
+html[data-workspace-theme^="anu-"] input[type="checkbox"] { accent-color: var(--primary); }
+
+html[data-workspace-theme^="anu-"] .btn { background: var(--surface); }
+html[data-workspace-theme^="anu-"] .btn-primary {
+  background: var(--primary-fill);
+  color: var(--on-primary);
+  box-shadow: 0 2px 10px var(--ring);
+}
+html[data-workspace-theme^="anu-"] .btn-primary:hover:not(:disabled) {
+  background: var(--primary-dark);
+  color: var(--on-primary);
+}
+html[data-workspace-theme^="anu-"] .btn-outline {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+html[data-workspace-theme^="anu-"] .btn-outline:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+}
+html[data-workspace-theme^="anu-"] .btn-ghost { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .btn-ghost:hover:not(:disabled) { background: var(--surface-soft); color: var(--ink); }
+html[data-workspace-theme^="anu-"] .btn-danger {
+  background: var(--danger-fill);
+  color: var(--on-danger);
+}
+html[data-workspace-theme^="anu-"] .icon-btn { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .icon-btn:hover { background: var(--surface-soft); color: var(--ink); }
+html[data-workspace-theme^="anu-"] .link-btn { color: var(--primary); }
+
+html[data-workspace-theme^="anu-"] .badge { background: var(--surface-soft); color: var(--muted); }
+html[data-workspace-theme^="anu-"] .badge-ok { background: var(--ok-soft); color: var(--ok-ink); }
+html[data-workspace-theme^="anu-"] .badge-warn,
+html[data-workspace-theme^="anu-"] .badge-accent { background: var(--accent-soft); color: var(--accent-ink); }
+html[data-workspace-theme^="anu-"] .badge-fail { background: var(--danger-soft); color: var(--danger-ink); }
+html[data-workspace-theme^="anu-"] .badge-muted { background: var(--sunken); color: var(--muted); }
+
+html[data-workspace-theme^="anu-"] .card {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+html[data-workspace-theme^="anu-"] .card-head,
+html[data-workspace-theme^="anu-"] .panel-head { border-color: var(--border); }
+html[data-workspace-theme^="anu-"] .card-head h3 { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .spinner {
+  border-color: var(--ring);
+  border-top-color: var(--primary);
+}
+html[data-workspace-theme^="anu-"] .field > span,
+html[data-workspace-theme^="anu-"] .field > label { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .inline-field { color: var(--muted); }
+
+/* =============================================================================
+   4 · 聊天
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .chat-head {
+  background: var(--surface);
+  border-bottom-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .chat-scope { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .chat-scope strong { color: var(--primary-dark); }
+html[data-workspace-theme^="anu-"] .notice.warn {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+html[data-workspace-theme^="anu-"] .notice.error {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger-ink);
+}
+html[data-workspace-theme^="anu-"] .msg-meta { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .msg-time { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .msg-bubble {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+html[data-workspace-theme^="anu-"] .msg.user .msg-bubble {
+  background: var(--primary-fill);
+  border-color: var(--primary-fill);
+  color: var(--on-primary);
+  box-shadow: 0 4px 14px var(--ring);
+}
+html[data-workspace-theme^="anu-"] .msg.assistant.error .msg-bubble {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger-ink);
+}
+html[data-workspace-theme^="anu-"] .cite-chip {
+  border-color: var(--primary-border);
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+html[data-workspace-theme^="anu-"] .cite-chip:hover,
+html[data-workspace-theme^="anu-"] .cite-chip.active {
+  background: var(--primary-fill);
+  border-color: var(--primary-fill);
+  color: var(--on-primary);
+}
+html[data-workspace-theme^="anu-"] .retrieved-pages-title,
+html[data-workspace-theme^="anu-"] .retrieved-page-name { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .retrieved-page {
+  background: var(--surface);
+  border-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .retrieved-page img { background: var(--primary-soft); }
+html[data-workspace-theme^="anu-"] .retrieved-page a,
+html[data-workspace-theme^="anu-"] .retrieved-page button { color: var(--primary-dark); }
+html[data-workspace-theme^="anu-"] .composer {
+  background: var(--surface);
+  border-top-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .composer-error { background: var(--danger-soft); color: var(--danger-ink); }
+html[data-workspace-theme^="anu-"] .study-context { background: var(--primary-soft); color: var(--primary-dark); }
+html[data-workspace-theme^="anu-"] .attach-btn {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--muted);
+}
+html[data-workspace-theme^="anu-"] .attach-btn:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+
+/* =============================================================================
+   5 · 资料与引用抽屉（含「学习」分页阅读器）
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .citation-drawer {
+  background: var(--surface);
+  border-left-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .drawer-head,
+html[data-workspace-theme^="anu-"] .drawer-sub,
+html[data-workspace-theme^="anu-"] .study-picker,
+html[data-workspace-theme^="anu-"] .study-tools { border-color: var(--border); }
+html[data-workspace-theme^="anu-"] .drawer-sub { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .drawer-tabs button[aria-pressed="true"],
+html[data-workspace-theme^="anu-"] .study-actions button[aria-pressed="true"] {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+html[data-workspace-theme^="anu-"] .drawer-card {
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .drawer-card:hover { border-color: var(--border-strong); }
+html[data-workspace-theme^="anu-"] .drawer-card.active {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+html[data-workspace-theme^="anu-"] .dc-title { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .dc-meta,
+html[data-workspace-theme^="anu-"] .dc-note { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .dc-snippet {
+  background: var(--surface);
+  border-left-color: var(--primary);
+  color: var(--ink-soft);
+}
+html[data-workspace-theme^="anu-"] .dc-source {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink-soft);
+}
+html[data-workspace-theme^="anu-"] .dc-state { background: var(--sunken); color: var(--muted); }
+html[data-workspace-theme^="anu-"] .dc-state.current { background: var(--primary-soft); color: var(--primary-dark); }
+html[data-workspace-theme^="anu-"] .dc-state.drifted { background: var(--accent-soft); color: var(--accent-ink); }
+html[data-workspace-theme^="anu-"] .dc-state.missing { background: var(--danger-soft); color: var(--danger-ink); }
+html[data-workspace-theme^="anu-"] .study-preview { background: var(--surface-soft); }
+html[data-workspace-theme^="anu-"] .study-pagination span { color: var(--muted); }
+
+/* =============================================================================
+   6 · 知识库：列表 / 资料树 / 表格
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .library-view-toggle {
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .library-view-toggle button { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .library-view-toggle button.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
+}
+html[data-workspace-theme^="anu-"] .zone-item:hover { background: var(--surface-soft); }
+html[data-workspace-theme^="anu-"] .zone-item.active { background: var(--primary-soft); }
+html[data-workspace-theme^="anu-"] .zi-name { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .zi-meta,
+html[data-workspace-theme^="anu-"] .tree-count { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .library-tree-file { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .library-tree-file:is(:hover, .active) {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+html[data-workspace-theme^="anu-"] .library-tree-toggle { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .library-tree-toggle:hover {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+html[data-workspace-theme^="anu-"] .library-tree-type { color: var(--primary-dark); }
+html[data-workspace-theme^="anu-"] .library-tree-children { border-left-color: var(--border); }
+html[data-workspace-theme^="anu-"] .tree-node,
+html[data-workspace-theme^="anu-"] .tree-all { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .tree-node:hover,
+html[data-workspace-theme^="anu-"] .tree-all:hover { background: var(--surface-soft); }
+html[data-workspace-theme^="anu-"] .tree-node.active,
+html[data-workspace-theme^="anu-"] .tree-all.active {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+html[data-workspace-theme^="anu-"] .tree-mark { color: var(--muted-2); }
+html[data-workspace-theme^="anu-"] .tree-add {
+  border-color: var(--border-strong);
+  color: var(--primary-dark);
+}
+html[data-workspace-theme^="anu-"] .tree-add:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+}
+html[data-workspace-theme^="anu-"] .library-drop-target.is-drop-target {
+  outline-color: var(--primary);
+  background: var(--primary-soft);
+}
+html[data-workspace-theme^="anu-"] .table { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .table th {
+  background: var(--surface-soft);
+  color: var(--muted);
+  border-bottom-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .table td { border-bottom-color: var(--border); }
+html[data-workspace-theme^="anu-"] .table tbody tr:hover td { background: var(--hover); }
+html[data-workspace-theme^="anu-"] .file-sub { color: var(--danger-ink); }
+html[data-workspace-theme^="anu-"] .file-sub.warn { color: var(--accent-ink); }
+html[data-workspace-theme^="anu-"] .row-actions .btn { background: var(--surface); }
+
+/* =============================================================================
+   7 · 知识库星图（深色嵌板：两套主题都保持暗场，只换色调）
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .kg-shell {
+  background: var(--kg-shell);
+  color: var(--kg-ink);
+}
+html[data-workspace-theme^="anu-"] .kg-field {
+  background:
+    radial-gradient(ellipse at 50% 43%, var(--kg-glow) 0%, transparent 68%),
+    var(--kg-field);
+}
+html[data-workspace-theme^="anu-"] .kg-field::before {
+  background-image: radial-gradient(circle, var(--kg-dot) .65px, transparent 1px);
+}
+html[data-workspace-theme^="anu-"] .kg-toolbar { border-bottom-color: var(--kg-line); }
+html[data-workspace-theme^="anu-"] .kg-search {
+  color: var(--kg-ink);
+  background: var(--kg-input-bg);
+  border-color: var(--kg-input-border);
+}
+html[data-workspace-theme^="anu-"] .kg-search::placeholder { color: var(--kg-ink-muted); }
+html[data-workspace-theme^="anu-"] .kg-toolbar button,
+html[data-workspace-theme^="anu-"] .kg-filter-menu summary {
+  border-color: var(--kg-btn-border);
+  background: var(--kg-btn-bg);
+  color: var(--kg-btn-ink);
+}
+html[data-workspace-theme^="anu-"] .kg-toolbar button:hover,
+html[data-workspace-theme^="anu-"] .kg-filter-menu summary:hover {
+  border-color: var(--kg-btn-hover-border);
+  color: var(--kg-btn-hover-ink);
+}
+html[data-workspace-theme^="anu-"] .kg-toolbar button[aria-pressed="true"] {
+  border-color: var(--kg-pressed-border);
+  background: var(--kg-pressed-bg);
+  color: var(--kg-pressed-ink);
+}
+html[data-workspace-theme^="anu-"] .kg-filter-items {
+  border-color: var(--kg-line);
+  background: var(--kg-panel-2);
+  box-shadow: var(--kg-shadow);
+}
+html[data-workspace-theme^="anu-"] .kg-filter-items label { color: var(--kg-ink); }
+html[data-workspace-theme^="anu-"] .kg-filter-items input { accent-color: var(--kg-accent); }
+html[data-workspace-theme^="anu-"] .kg-filter-items select {
+  background: var(--kg-input-bg);
+  color: var(--kg-ink);
+  border-color: var(--kg-input-border);
+}
+html[data-workspace-theme^="anu-"] .kg-filter-items hr { border-top-color: var(--kg-line); }
+html[data-workspace-theme^="anu-"] .kg-legend {
+  border-color: var(--kg-line);
+  background: var(--kg-overlay);
+  color: var(--kg-ink-muted);
+}
+html[data-workspace-theme^="anu-"] .kg-detail {
+  background: var(--kg-panel);
+  border-left-color: var(--kg-line);
+  color: var(--kg-ink);
+}
+html[data-workspace-theme^="anu-"] .kg-detail h3 { color: var(--kg-ink-strong); }
+html[data-workspace-theme^="anu-"] .kg-detail .kg-type { color: var(--kg-accent); }
+html[data-workspace-theme^="anu-"] .kg-detail p { color: var(--kg-ink-muted); }
+html[data-workspace-theme^="anu-"] .kg-detail button,
+html[data-workspace-theme^="anu-"] .kg-empty button {
+  border-color: var(--kg-btn-border);
+  background: var(--kg-btn-bg);
+  color: var(--kg-btn-ink);
+}
+html[data-workspace-theme^="anu-"] .kg-detail button:hover,
+html[data-workspace-theme^="anu-"] .kg-empty button:hover {
+  border-color: var(--kg-btn-hover-border);
+  color: var(--kg-btn-hover-ink);
+}
+html[data-workspace-theme^="anu-"] .kg-related { border-top-color: var(--kg-line); }
+html[data-workspace-theme^="anu-"] .kg-empty { color: var(--kg-ink-muted); }
+html[data-workspace-theme^="anu-"] .kg-search-status { color: var(--kg-ink-muted); }
+html[data-workspace-theme^="anu-"] .kg-node-label {
+  fill: var(--kg-label);
+  stroke: var(--kg-label-halo);
+}
+html[data-workspace-theme^="anu-"] .kg-node-zone .kg-node-label {
+  fill: var(--kg-zone-label);
+  stroke: none;
+}
+html[data-workspace-theme^="anu-"] .kg-node:is(:hover, :focus-visible, .kg-selected, .kg-match) .kg-node-label {
+  fill: #fff;
+  opacity: 1;
+}
+html[data-workspace-theme^="anu-"] .kg-node .kg-core { fill: var(--kg-node-core); }
+html[data-workspace-theme^="anu-"] .kg-node-zone .kg-core {
+  fill: var(--kg-zone-core);
+  stroke: var(--kg-zone-border);
+}
+html[data-workspace-theme^="anu-"] .kg-node-zone .kg-hub-mark { fill: var(--kg-hub); }
+
+/* 星图空态插画 */
+html[data-workspace-theme^="anu-"] .kg-onboard-art::before {
+  border-color: rgba(168, 156, 196, .3);
+  background: rgba(180, 190, 254, .05);
+  box-shadow: 0 0 46px rgba(203, 166, 247, .1);
+}
+html[data-workspace-theme^="anu-"] .kg-onboard-branch { background: var(--kg-line); }
+html[data-workspace-theme^="anu-"] .kg-onboard-branch::after {
+  background: var(--kg-node-core);
+  box-shadow: 0 0 0 4px var(--kg-field);
+}
+html[data-workspace-theme^="anu-"] .kg-onboard-core {
+  border-color: var(--kg-zone-border);
+  background: linear-gradient(145deg, #4a4066, #2e2842);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, .45), 0 0 0 5px rgba(180, 190, 254, .08);
+}
+html[data-workspace-theme^="anu-"] .kg-onboard h3 { color: var(--kg-ink-strong); }
+html[data-workspace-theme^="anu-"] .kg-onboard p { color: var(--kg-ink-muted); }
+html[data-workspace-theme^="anu-"] .kg-onboard-actions button {
+  border-color: var(--kg-btn-border);
+  background: var(--kg-btn-bg);
+  color: var(--kg-btn-ink);
+}
+html[data-workspace-theme^="anu-"] .kg-onboard-actions button:hover {
+  border-color: var(--kg-btn-hover-border);
+  color: var(--kg-btn-hover-ink);
+}
+html[data-workspace-theme^="anu-"] .kg-onboard-actions button:first-child {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+html[data-workspace-theme^="anu-"] .kg-onboard-actions button:focus-visible { outline-color: var(--primary); }
+
+/* 星图内的资料树视图 */
+html[data-workspace-theme^="anu-"] .kg-doc-tree {
+  background: var(--kg-doc-bg);
+  color: var(--kg-doc-name);
+}
+html[data-workspace-theme^="anu-"] .kg-doc-group { border-bottom-color: var(--kg-doc-line); }
+html[data-workspace-theme^="anu-"] .kg-doc-group summary { color: var(--kg-doc-name); }
+html[data-workspace-theme^="anu-"] .kg-doc-group summary::before { color: var(--kg-accent); }
+html[data-workspace-theme^="anu-"] .kg-folder-count { color: var(--kg-doc-meta); }
+html[data-workspace-theme^="anu-"] .kg-doc-row:hover { background: var(--kg-doc-hover); }
+html[data-workspace-theme^="anu-"] .kg-doc-ico { background: var(--kg-ico-bg); color: var(--kg-ico-ink); }
+html[data-workspace-theme^="anu-"] .kg-doc-ico.md { background: var(--kg-ico-md-bg); color: var(--kg-ico-md-ink); }
+html[data-workspace-theme^="anu-"] .kg-doc-ico.pdf { background: var(--kg-ico-pdf-bg); color: var(--kg-ico-pdf-ink); }
+html[data-workspace-theme^="anu-"] .kg-doc-ico.pptx { background: var(--kg-ico-pptx-bg); color: var(--kg-ico-pptx-ink); }
+html[data-workspace-theme^="anu-"] .kg-doc-name { color: var(--kg-doc-name); }
+html[data-workspace-theme^="anu-"] .kg-doc-meta { color: var(--kg-doc-meta); }
+html[data-workspace-theme^="anu-"] .kg-doc-row .node-picker {
+  background: var(--kg-picker-bg);
+  border-color: var(--kg-picker-border);
+  color: var(--kg-ink);
+}
+html[data-workspace-theme^="anu-"] .kg-doc-actions .icon-btn { color: var(--kg-actions-ink); }
+html[data-workspace-theme^="anu-"] .kg-doc-actions .icon-btn:hover {
+  background: var(--kg-doc-hover);
+  color: var(--kg-ink-strong);
+}
+html[data-workspace-theme^="anu-"] .kg-doc-empty { color: var(--kg-doc-meta); }
+
+/* =============================================================================
+   8 · 思维导图「外壳」（画布与节点保持内容自身主题）
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .map-toolbar { border-bottom-color: var(--border); }
+html[data-workspace-theme^="anu-"] .map-doc-picker {
+  background: var(--surface-soft);
+  border-bottom-color: var(--border);
+  color: var(--ink-soft);
+}
+html[data-workspace-theme^="anu-"] .doc-ext,
+html[data-workspace-theme^="anu-"] .doc-warn { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .map-status { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .map-status.warn {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+html[data-workspace-theme^="anu-"] .map-error { background: var(--danger-soft); color: var(--danger-ink); }
+html[data-workspace-theme^="anu-"] .map-view-tools {
+  background: var(--surface-soft);
+  border-bottom-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .map-view-select,
+html[data-workspace-theme^="anu-"] .map-search-input {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink);
+}
+html[data-workspace-theme^="anu-"] .map-search-input::placeholder { color: var(--placeholder); }
+html[data-workspace-theme^="anu-"] .map-search-clear { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .map-zoom-level { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .map-zoom-level:hover { background: var(--surface); color: var(--ink); }
+html[data-workspace-theme^="anu-"] .map-hotkey-hint {
+  background: var(--surface-soft);
+  border-top-color: var(--border);
+  color: var(--muted);
+}
+html[data-workspace-theme^="anu-"] .map-hotkey-hint kbd {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink-soft);
+}
+html[data-workspace-theme^="anu-"] .map-wordcloud {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+html[data-workspace-theme^="anu-"] .map-wordcloud-head,
+html[data-workspace-theme^="anu-"] .map-wordcloud-close { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .source-box {
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .field > span,
+html[data-workspace-theme^="anu-"] .field > label,
+html[data-workspace-theme^="anu-"] .src-k { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .edit-empty { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .map-item:hover { background: var(--surface-soft); }
+html[data-workspace-theme^="anu-"] .map-item.active {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+}
+html[data-workspace-theme^="anu-"] .mi-title { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .mi-meta { color: var(--muted); }
+
+/* 工具栏上的「按下」态按钮（原为深底白字，深色主题需反转为浅底深字） */
+html[data-workspace-theme^="anu-"] :is(#mapAddEdgeBtn, #mapPenBtn, #mapEraserBtn, #mapWordCloudBtn, #mapMinimapBtn).is-active {
+  background: var(--primary-fill);
+  border-color: var(--primary-fill);
+  color: var(--on-primary);
+}
+
+/* =============================================================================
+   9 · 作业：标签页 / 论文检查 / 出题成卷
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .tabs { background: var(--sunken); }
+html[data-workspace-theme^="anu-"] .tab { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .tab:hover { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .tab.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .14);
+}
+html[data-workspace-theme^="anu-"] .result-box {
+  background: var(--surface-soft);
+  border-color: var(--border);
+  color: var(--ink-soft);
+}
+html[data-workspace-theme^="anu-"] .result-box.ok {
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+  color: var(--ok-ink);
+}
+html[data-workspace-theme^="anu-"] .result-box.fail {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger-ink);
+}
+html[data-workspace-theme^="anu-"] .quiz-config {
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .quiz-config-head strong,
+html[data-workspace-theme^="anu-"] .qq-idx,
+html[data-workspace-theme^="anu-"] .qq-k { color: var(--primary-dark); }
+html[data-workspace-theme^="anu-"] .quiz-count-field {
+  background: var(--surface);
+  border-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .quiz-total,
+html[data-workspace-theme^="anu-"] .inline-status { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .quiz-question {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+html[data-workspace-theme^="anu-"] .qq-stem { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .qq-options li {
+  background: var(--surface-soft);
+  border-color: var(--border);
+  color: var(--ink-soft);
+}
+html[data-workspace-theme^="anu-"] .formula-display {
+  background: var(--surface-soft);
+  border-left-color: var(--primary);
+  color: var(--ink);
+}
+html[data-workspace-theme^="anu-"] .formula-raw {
+  background: var(--sunken);
+  border-color: var(--border);
+  color: var(--ink-soft);
+}
+html[data-workspace-theme^="anu-"] .source-chip {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+html[data-workspace-theme^="anu-"] .issue-table td { color: var(--ink-soft); }
+
+/* =============================================================================
+   10 · 设置
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .danger-card { border-color: var(--danger-border); }
+html[data-workspace-theme^="anu-"] .danger-card .card-head h3 { color: var(--danger); }
+html[data-workspace-theme^="anu-"] .usage-table td { color: var(--ink-soft); }
+html[data-workspace-theme^="anu-"] .file-meta { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .upload-status { color: var(--muted); }
+
+/* =============================================================================
+   11 · 对话框 / 轻提示 / 遮罩
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .modal-mask { background: var(--scrim); }
+html[data-workspace-theme^="anu-"] .modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lift);
+}
+html[data-workspace-theme^="anu-"] .modal-head,
+html[data-workspace-theme^="anu-"] .modal-foot { border-color: var(--border); }
+html[data-workspace-theme^="anu-"] .modal-head h3 { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .confirm-text { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .toast {
+  background: var(--toast-bg);
+  color: var(--toast-ink);
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-lift);
+}
+html[data-workspace-theme^="anu-"] .toast.ok {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+  border-color: var(--ok-border);
+}
+html[data-workspace-theme^="anu-"] .toast.error {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+  border-color: var(--danger-border);
+}
+
+/* =============================================================================
+   12 · 登录 / 注册（.auth-page，覆盖 body.auth-locked 时）
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .auth-page {
+  background:
+    radial-gradient(circle at 12% 16%, var(--auth-glow-a), transparent 44%),
+    radial-gradient(circle at 88% 84%, var(--auth-glow-b), transparent 46%),
+    linear-gradient(135deg, var(--page-bg) 0%, var(--surface-soft) 52%, var(--page-bg) 100%);
+}
+html[data-workspace-theme^="anu-"] .auth-page::before {
+  background-image: radial-gradient(var(--auth-grid) 1px, transparent 1px);
+  opacity: .42;
+}
+html[data-workspace-theme^="anu-"] .auth-carousel {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow-lift);
+}
+html[data-workspace-theme^="anu-"] .auth-slide img { background: var(--sunken); }
+html[data-workspace-theme^="anu-"] .auth-slide-copy h2 { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .auth-slide-copy p { color: var(--ink-soft); }
+html[data-workspace-theme^="anu-"] .auth-slide-dot::after { background: var(--muted-2); }
+html[data-workspace-theme^="anu-"] .auth-slide-dot[aria-current="true"]::after { background: var(--primary); }
+html[data-workspace-theme^="anu-"] .auth-slide-actions button {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--primary);
+}
+html[data-workspace-theme^="anu-"] .auth-slide-actions button:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary-dark);
+}
+html[data-workspace-theme^="anu-"] .auth-card {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow-lift);
+}
+html[data-workspace-theme^="anu-"] .auth-tabs { background: var(--sunken); }
+html[data-workspace-theme^="anu-"] .auth-tabs button { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .auth-tabs button.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .14);
+}
+html[data-workspace-theme^="anu-"] .auth-form-title { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .auth-form-sub,
+html[data-workspace-theme^="anu-"] .auth-field > span { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .auth-field input {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+html[data-workspace-theme^="anu-"] .auth-field input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+html[data-workspace-theme^="anu-"] .auth-error {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+html[data-workspace-theme^="anu-"] .auth-submit {
+  background: linear-gradient(135deg, var(--primary-fill), var(--primary-dark));
+  color: var(--on-primary);
+  box-shadow: 0 8px 20px var(--ring);
+}
+html[data-workspace-theme^="anu-"] .auth-submit:hover { filter: brightness(1.04); }
+html[data-workspace-theme^="anu-"] .auth-switch,
+html[data-workspace-theme^="anu-"] .auth-demo-tip { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .auth-dev-tip {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+html[data-workspace-theme^="anu-"] .auth-brand-name { color: var(--primary-dark); }
+
+/* =============================================================================
+   13 · 学霸笔记「外壳」（左侧编辑栏 / 录音卡 / 摘要卡；
+        纸张与手账本本身为内容，保持原渲染）
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .scholar-workspace { background: var(--desk); }
+html[data-workspace-theme^="anu-"] .scholar-header { border-bottom-color: var(--border); }
+html[data-workspace-theme^="anu-"] .scholar-header h1 { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .scholar-editor {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+html[data-workspace-theme^="anu-"] .scholar-editor label,
+html[data-workspace-theme^="anu-"] .scholar-style legend { color: var(--ink-soft); }
+html[data-workspace-theme^="anu-"] .scholar-editor :is(input, textarea, select) {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+html[data-workspace-theme^="anu-"] .scholar-editor :is(input, textarea, select):focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+html[data-workspace-theme^="anu-"] .scholar-editor :is(textarea, input, select, button):focus-visible {
+  outline-color: var(--primary);
+}
+html[data-workspace-theme^="anu-"] .scholar-style button {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--ink-soft);
+}
+html[data-workspace-theme^="anu-"] .scholar-style button[aria-pressed="true"] {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary-dark);
+}
+html[data-workspace-theme^="anu-"] .scholar-note-list { border-top-color: var(--border); }
+html[data-workspace-theme^="anu-"] .scholar-note-list h2 { color: var(--ink-soft); }
+html[data-workspace-theme^="anu-"] .scholar-note-list button { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .scholar-note-list button:hover,
+html[data-workspace-theme^="anu-"] .scholar-note-list button[aria-current="true"] {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+html[data-workspace-theme^="anu-"] .scholar-message { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .scholar-message.error { color: var(--danger-ink); }
+html[data-workspace-theme^="anu-"] .scholar-live {
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .scholar-live-title { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .scholar-live-dot { background: var(--border-strong); }
+html[data-workspace-theme^="anu-"] .scholar-live-dot.recording {
+  background: var(--danger);
+  box-shadow: 0 0 0 4px var(--danger-soft);
+}
+html[data-workspace-theme^="anu-"] .scholar-live-actions button,
+html[data-workspace-theme^="anu-"] .scholar-recap button {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--ink-soft);
+}
+html[data-workspace-theme^="anu-"] .scholar-live-actions button.primary {
+  background: var(--primary-fill);
+  border-color: var(--primary-fill);
+  color: var(--on-primary);
+}
+html[data-workspace-theme^="anu-"] .scholar-live-status { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .scholar-live-status.error { color: var(--danger-ink); }
+html[data-workspace-theme^="anu-"] .scholar-transcript {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--ink-soft);
+}
+html[data-workspace-theme^="anu-"] .scholar-transcript:empty::before { color: var(--muted-2); }
+html[data-workspace-theme^="anu-"] .scholar-transcript .interim { color: var(--muted); }
+html[data-workspace-theme^="anu-"] .scholar-transcript-actions button { color: var(--primary); }
+html[data-workspace-theme^="anu-"] .scholar-recap {
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
+html[data-workspace-theme^="anu-"] .scholar-recap h3,
+html[data-workspace-theme^="anu-"] .scholar-recap-section h4 { color: var(--ink); }
+html[data-workspace-theme^="anu-"] .scholar-recap h4 { color: var(--ink-soft); }
+html[data-workspace-theme^="anu-"] .scholar-recap p,
+html[data-workspace-theme^="anu-"] .scholar-recap ul { color: var(--ink-soft); }
+html[data-workspace-theme^="anu-"] .scholar-recap-section { border-top-color: var(--border); }
+
+/* =============================================================================
+   14 · 窄窗兜底：以下均为颜色 / 描边级覆盖，不含任何断点与尺寸声明，
+        ≤760px（聊天）与 ≤720px（设置 / 导图）的原响应式布局不受影响。
+        只补两处「窄窗后浮层换行、相邻边框颜色回落」的颜色：
+   ============================================================================= */
+html[data-workspace-theme^="anu-"] .chat-wrap .citation-drawer { border-color: var(--border); }
+html[data-workspace-theme^="anu-"] .kg-detail { border-top-color: var(--kg-line); }

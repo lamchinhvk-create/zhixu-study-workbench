@@ -15,6 +15,7 @@ import public_demo
 from auth import _public_key, _valid_url
 
 BUCKET = "zhixu-files"
+AUDIO_BUCKET = "zhixu-audio"
 MAX_FILE_BYTES = 20 * 1024 * 1024
 DOWNLOAD_TTL_SECONDS = 60
 _OCTET_STREAM = "application/octet-stream"
@@ -71,8 +72,8 @@ def _key(relative_key: str) -> str:
     return f"{user_id}/{relative_key}"
 
 
-def _object_path(route: str, key: str) -> str:
-    return f"/object{route}/{BUCKET}/{quote(key, safe='/')}"
+def _object_path(route: str, key: str, bucket: str = BUCKET) -> str:
+    return f"/object{route}/{bucket}/{quote(key, safe='/')}"
 
 
 def _response_error(response: httpx.Response) -> Exception:
@@ -215,3 +216,34 @@ def signed_upload(relative_key: str) -> dict:
     with _request("POST", path) as (base, response):
         url = _signed_url(base, response, "url", path)
     return {"url": url, "method": "PUT", "headers": {"content-type": _OCTET_STREAM}}
+
+
+def audio_upload(relative_key: str) -> dict:
+    """Sign one audio object for Supabase's signed TUS endpoint."""
+    key = _key(relative_key)
+    path = _object_path("/upload/sign", key, AUDIO_BUCKET)
+    with _request("POST", path) as (base, response):
+        url = _signed_url(base, response, "url", path)
+    project = urlsplit(base)
+    hosted = re.fullmatch(r"([a-z0-9-]+)\.supabase\.co", project.netloc)
+    storage_host = f"{hosted[1]}.storage.supabase.co" if hosted else project.netloc
+    return {
+        "endpoint": f"{project.scheme}://{storage_host}/storage/v1/upload/resumable/sign",
+        "token": parse_qs(urlsplit(url).query)["token"][0],
+        "bucket": AUDIO_BUCKET,
+        "object": key,
+    }
+
+
+def audio_size(relative_key: str) -> int:
+    path = _object_path("/info", _key(relative_key), AUDIO_BUCKET)
+    try:
+        with _request("GET", path) as (_, response):
+            response.read()
+            payload = response.json()
+        size = int(payload["size"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise _unavailable() from None
+    if size < 0:
+        raise _unavailable()
+    return size
