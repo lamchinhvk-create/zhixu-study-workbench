@@ -2916,7 +2916,9 @@ function renderMessage(message) {
   if (!isUser && message.status === 'error' && !content) content = fillFixed(FIXED.fail, '未知错误');
   var meta;
   if (isUser) {
-    meta = '<div class="msg-meta">我 · <span class="msg-time">' + esc(fmtTime(message.created_at)) + '</span></div>';
+    meta = '<div class="msg-meta">我'
+      + (message.status === 'error' ? ' · <span class="badge badge-fail">回答失败</span>' : '')
+      + ' · <span class="msg-time">' + esc(fmtTime(message.created_at)) + '</span></div>';
   } else {
     var badge = message.status
       ? ' · <span class="badge ' + msgStatusCls(message.status) + '">' + esc(MSG_STATUS[message.status] || message.status) + '</span>'
@@ -3183,17 +3185,20 @@ async function sendQuestion() {
     if (phase && state.chatSending) phase.textContent = FIXED.generating;
   }, 900);
 
+  var pendingMessage = null;
   try {
     await api('/chat?stream=true', {
       method: 'POST',
       json: { conversation_id: conversationId, question: question },
       onRetrieved: function (message) {
+        pendingMessage = message;
         if (state.currentConversationId !== conversationId) return;
         if (!state.messages.some(function (row) { return row.id === message.id; })) state.messages.push(message);
         renderMessages();
         scrollMessages();
       }
     });
+    if (pendingMessage) pendingMessage.status = 'answered';
     state.chatSending = false;
     if (state.phaseTimer) { window.clearTimeout(state.phaseTimer); state.phaseTimer = null; }
     await loadMessages(conversationId);
@@ -3209,6 +3214,7 @@ async function sendQuestion() {
   } catch (err) {
     state.chatSending = false;
     if (state.phaseTimer) { window.clearTimeout(state.phaseTimer); state.phaseTimer = null; }
+    if (pendingMessage && pendingMessage.status === 'pending') pendingMessage.status = 'error';
     try { await loadMessages(conversationId); } catch (loadErr) { /* keep chat usable */ }
     await refreshConversations().catch(function () {});
     if (state.currentConversationId !== conversationId || state.view !== 'chat') return;
@@ -7900,11 +7906,11 @@ function settingsHtml(settings) {
     + '<section class="card"><div class="card-head"><h3>最近 20 条用量</h3>'
     + '<span class="muted">真实 usage_logs 记录</span></div>'
     + '<div class="card-body">' + usageTableHtml(usage) + '</div></section>'
-    + '<section class="card danger-card"><div class="card-head"><h3>清空所有数据</h3></div>'
+    + '<section class="card danger-card"><div class="card-head"><h3>清空学习工作区</h3></div>'
     + '<div class="card-body">'
-    + '<p class="hint">删除全部知识区、资料、会话、消息、导图、试卷、论文记录与用量记录，并清理上传/导出文件；保留模型配置。</p>'
+    + '<p class="hint">删除知识区、资料及其检索索引、会话、导图、笔记、试卷、论文记录、用量记录及相关文件，同时清理本机临时文件。保留模型配置。</p>'
     + '<div class="action-row"><button type="button" class="btn btn-danger" id="settingsClearBtn"'
-    + (state.settingsBusy ? ' disabled' : '') + '>清空所有数据</button></div>'
+    + (state.settingsBusy ? ' disabled' : '') + '>清空学习工作区</button></div>'
     + '</div></section>'
     + '</div>';
 }
@@ -8101,10 +8107,10 @@ function resetBusinessState() {
 function openClearModal() {
   var mask = openMask(
     '<div class="modal modal-sm">'
-    + '<div class="modal-head"><h3>清空所有数据</h3>'
+    + '<div class="modal-head"><h3>清空学习工作区</h3>'
     + '<button type="button" class="icon-btn" data-mask-close="1">×</button></div>'
     + '<div class="modal-body">'
-    + '<p class="confirm-text">将删除全部业务数据与上传/导出文件，保留模型配置。此操作不可恢复。</p>'
+    + '<p class="confirm-text">将删除学习工作区中的资料、会话、笔记等学习记录及相关文件，同时清理本机临时文件。保留模型配置。删除后无法恢复。</p>'
     + '<div class="field"><span>输入 CLEAR 确认</span>'
     + '<input type="text" id="clearConfirmInput" autocomplete="off" placeholder="CLEAR"></div>'
     + '<div id="clearError" class="inline-error" hidden></div>'
@@ -8138,7 +8144,7 @@ function openClearModal() {
       state.settings = null;
       await loadSettings(true);
       renderShell();
-      toast('已清空所有数据。', 'ok');
+      toast('已清空学习工作区。', 'ok');
     } catch (err) {
       if (errBox) { errBox.textContent = failMessage(err); errBox.hidden = false; }
       if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = '确认清空'; }

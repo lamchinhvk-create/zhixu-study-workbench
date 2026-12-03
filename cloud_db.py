@@ -7,6 +7,11 @@ from uuid import UUID
 
 
 _account: ContextVar[str | None] = ContextVar("database_account", default=None)
+_demo_expires_at: ContextVar[int | None] = ContextVar("database_demo_expiry", default=None)
+
+
+class DemoSessionExpired(Exception):
+    pass
 
 
 def current_account() -> str | None:
@@ -15,11 +20,13 @@ def current_account() -> str | None:
 
 
 @contextmanager
-def use_account(user_id: str):
+def use_account(user_id: str, *, demo_expires_at: int | None = None):
     token = _account.set(str(UUID(user_id)))
+    expiry_token = _demo_expires_at.set(demo_expires_at)
     try:
         yield
     finally:
+        _demo_expires_at.reset(expiry_token)
         _account.reset(token)
 
 
@@ -45,6 +52,16 @@ def _application_row(cursor):
                            if key not in ("owner_id", "rowid")}
 
 
+def _register_demo_session(connection, user_id: str, expires_at: int) -> None:
+    # The cleanup job takes the exclusive variant of this lock before deleting an owner.
+    connection.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 1))", (user_id,))
+    active = connection.execute("SELECT to_timestamp(%s) > clock_timestamp() AS active", (expires_at,)).fetchone()
+    if not active["active"]:
+        raise DemoSessionExpired
+    connection.execute("INSERT INTO demo_sessions (expires_at) VALUES (to_timestamp(%s))"
+                       " ON CONFLICT (owner_id) DO NOTHING", (expires_at,))
+
+
 @contextmanager
 def connect():
     user_id = _account.get()
@@ -59,4 +76,7 @@ def connect():
                          connect_timeout=8, prepare_threshold=None) as connection:
         connection.execute("SET LOCAL search_path TO zhixu, pg_catalog")
         connection.execute("SELECT set_config('zhixu.owner_id', %s, true)", (user_id,))
+        expires_at = _demo_expires_at.get()
+        if expires_at is not None:
+            _register_demo_session(connection, user_id, expires_at)
         yield Connection(connection)

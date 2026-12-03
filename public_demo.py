@@ -61,18 +61,19 @@ def _sign(payload):
 
 def create_session():
     visitor = str(uuid4())
-    payload = f"{visitor}.{int(time.time()) + TTL}"
-    return visitor, f"{payload}.{_sign(payload)}"
+    expires_at = int(time.time()) + TTL
+    payload = f"{visitor}.{expires_at}"
+    return visitor, expires_at, f"{payload}.{_sign(payload)}"
 
 
-def visitor_for(cookie):
+def session_for(cookie):
     if not cookie or len(cookie) > 125:
         return None
     try:
         visitor, expiry, signature = cookie.split(".")
         if int(expiry) <= time.time() or not hmac.compare_digest(signature, _sign(f"{visitor}.{expiry}")):
             return None
-        return str(UUID(visitor))
+        return str(UUID(visitor)), int(expiry)
     except (ValueError, TypeError):
         return None
 

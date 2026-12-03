@@ -115,15 +115,18 @@ _FOLLOWUP_REFERENCE = re.compile(r"(它们|他们|她们|它|这个|那个|这�
 def _recent_chat_history(conversation_id: str) -> list[dict]:
     """读取同会话最近消息，仅供模型理解追问；事实依据仍来自本轮 evidence。"""
     rows = db.q(
-        "SELECT role, content, status FROM messages"
-        " WHERE conversation_id = ? AND role IN ('user', 'assistant')"
+        "WITH turns AS (SELECT role, content, status, rowid,"
+        " LEAD(role) OVER (ORDER BY rowid) AS next_role, LEAD(status) OVER (ORDER BY rowid) AS next_status"
+        " FROM messages WHERE conversation_id = ?)"
+        " SELECT role, content, status FROM turns"
+        " WHERE (role = 'user' AND status = 'answered' AND next_role = 'assistant'"
+        " AND next_status IN ('answered', 'partial', 'general_knowledge'))"
+        " OR (role = 'assistant' AND status IN ('answered', 'partial', 'general_knowledge'))"
         " ORDER BY rowid DESC LIMIT ?",
         (conversation_id, int(config.CHAT_HISTORY_MAX_MESSAGES)),
     )
     history: list[dict] = []
     for row in reversed(rows):
-        if row["role"] == "assistant" and row["status"] not in ("answered", "partial", "general_knowledge"):
-            continue
         text = " ".join((row["content"] or "").split())
         if not text:
             continue
@@ -362,12 +365,13 @@ class LocalRequestGuard:
             filename = "index.html" if local_demo else "demo.html"
             await _frontend_page(filename)(scope, receive, send)
             return
-        visitor = "local" if local_demo else public_demo.visitor_for(request.cookies.get(public_demo.COOKIE))
+        session = ("local", None) if local_demo else public_demo.session_for(request.cookies.get(public_demo.COOKIE))
+        visitor, expires_at = session or (None, None)
         if path == "/api/auth/session" and request.method == "GET":
             cookie = None
             if visitor is None:
-                visitor, cookie = public_demo.create_session()
-                with cloud_db.use_account(visitor):
+                visitor, expires_at, cookie = public_demo.create_session()
+                with cloud_db.use_account(visitor, demo_expires_at=expires_at):
                     await run_in_threadpool(public_demo.seed)
             response = JSONResponse({"mode": "public_demo", "authenticated": True, "cloud": True,
                                      "user": {"id": visitor}})
@@ -389,7 +393,7 @@ class LocalRequestGuard:
                 await self.app(demo_scope, receive, send)
                 return
             with (tempfile.TemporaryDirectory(prefix="zhixu-demo-") as work,
-                  config.use_store(Path(work)), cloud_db.use_account(visitor)):
+                  config.use_store(Path(work)), cloud_db.use_account(visitor, demo_expires_at=expires_at)):
                 config.ensure_dirs()
                 await self.app(demo_scope, receive, send)
         finally:
@@ -410,6 +414,11 @@ async def _app_error(_: Request, exc: llm.AppError):
 @app.exception_handler(cloud_files.StorageError)
 async def _storage_error(_: Request, exc: cloud_files.StorageError):
     return _auth_error(auth.AuthError(exc.status, exc.code, exc.message))
+
+
+@app.exception_handler(cloud_db.DemoSessionExpired)
+async def _expired_demo(_: Request, exc: cloud_db.DemoSessionExpired):
+    return _auth_error(auth.AuthError(401, "auth_required", "请刷新页面以重新打开演示。"))
 
 
 @app.exception_handler(Exception)
@@ -771,14 +780,38 @@ def issue_document_upload(payload: dict | None = Body(default=None)):
 def complete_document_upload(document_id: str):
     if not config.CLOUD:
         raise llm.AppError("invalid_request", "本机资料无需确认直传。")
-    duplicate = False
+    return _complete_cloud_document(document_id)
+
+
+def _locked_document(conn, document_id: str):
+    return conn.execute("SELECT * FROM documents WHERE id = ? FOR UPDATE", (document_id,)).fetchone()
+
+
+def _index_locked_cloud_document(conn, row, *, reindex: bool = False, content: bytes | None = None) -> dict:
+    document_id = row["id"]
+    fields = ("status", "warning", "quality", "quality_note", "chunk_count")
+    if row["status"] != "parsing" and not reindex:
+        return {"document_id": document_id, **{key: row[key] for key in fields}}
+    path = config.upload_dir() / f"{document_id}{row['ext']}"
+    if content is None:
+        try:
+            content = cloud_files.read(f"uploads/{path.name}")
+        except FileNotFoundError as exc:
+            raise llm.AppError("document_not_found", "云端原件不存在。") from exc
+        if len(content) != row["size"] or hashlib.sha256(content).hexdigest() != row["sha256"]:
+            raise llm.AppError("invalid_request", "云端原件内容与资料记录不一致，请删除后重传。")
+    path.write_bytes(content)
+    result = rag.index_cloud_upload(conn, row, path)
+    return {"document_id": document_id, **{key: result[key] for key in fields}}
+
+
+def _complete_cloud_document(document_id: str, *, reindex: bool = False) -> dict:
     with db.connect() as conn:
-        row = conn.execute("SELECT * FROM documents WHERE id = ? FOR UPDATE", (document_id,)).fetchone()
+        row = _locked_document(conn, document_id)
         if not row:
             raise llm.AppError("document_not_found", "资料不存在。")
         if row["status"] != "uploading":
-            return {"document_id": document_id, **{key: row[key] for key in
-                    ("status", "warning", "quality", "quality_note")}}
+            return _index_locked_cloud_document(conn, row, reindex=reindex)
         key = f"uploads/{document_id}{row['ext']}"
         try:
             content = cloud_files.read(key)
@@ -795,12 +828,16 @@ def complete_document_upload(document_id: str):
             cloud_files.remove(key)
             conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
         else:
-            (config.upload_dir() / f"{document_id}{row['ext']}").write_bytes(content)
             conn.execute("UPDATE documents SET sha256 = ?, status = 'parsing' WHERE id = ?",
                          (digest, document_id))
     if duplicate:
         raise llm.AppError("duplicate_document", "该知识区已存在相同内容的资料。")
-    return _index_upload(document_id)
+    # Confirmation is durable. A retry can acquire the same lock and read the original.
+    with db.connect() as conn:
+        row = _locked_document(conn, document_id)
+        if row is None:
+            raise llm.AppError("document_not_found", "资料不存在。")
+        return _index_locked_cloud_document(conn, row, content=content)
 
 
 @app.get("/api/documents")
@@ -837,24 +874,31 @@ def move_document_node(document_id: str, payload: dict | None = Body(default=Non
 
 @app.post("/api/documents/{document_id}/reindex")
 def reindex_document(document_id: str):
-    row = db.q1("SELECT id, ext, status FROM documents WHERE id = ?", (document_id,))
-    if not row:
-        raise llm.AppError("invalid_request", "资料不存在。")
     if config.CLOUD:
-        if row["status"] == "uploading":
-            return complete_document_upload(document_id)
-        _cloud_materialize(document_id, row["ext"])
-    result = rag.reindex(document_id)
+        result = _complete_cloud_document(document_id, reindex=True)
+    else:
+        result = rag.reindex(document_id)
     return {"status": result["status"], "chunk_count": result.get("chunk_count") or 0}
 
 
 @app.delete("/api/documents/{document_id}")
 def delete_document(document_id: str):
+    if config.CLOUD:
+        with db.connect() as conn:
+            row = _locked_document(conn, document_id)
+            if not row:
+                raise llm.AppError("invalid_request", "资料不存在。")
+            key = f"uploads/{document_id}{row['ext']}"
+            if public_demo.active.get():
+                conn.execute("DELETE FROM demo_files WHERE path = ?", (key,))
+            else:
+                cloud_files.remove(key)
+            rag.delete_document_data(document_id, conn=conn)
+            conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
+        return Response(status_code=204)
     row = db.q1("SELECT * FROM documents WHERE id = ?", (document_id,))
     if not row:
         raise llm.AppError("invalid_request", "资料不存在。")
-    if config.CLOUD:
-        cloud_files.remove(f"uploads/{document_id}{row['ext']}")
     rag.delete_document_data(document_id)
     saved = config.upload_dir() / f"{document_id}{row['ext']}"
     if saved.exists():
@@ -1029,23 +1073,32 @@ def create_conversation(payload: dict | None = Body(default=None)):
 
 @app.delete("/api/conversations/{conversation_id}")
 def delete_conversation(conversation_id: str):
-    _conversation(conversation_id)
-    msg_ids = [r["id"] for r in db.q("SELECT id FROM messages WHERE conversation_id = ?", (conversation_id,))]
-    for message_id in msg_ids:
-        db.x("DELETE FROM citations WHERE message_id = ?", (message_id,))
-    db.x("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
-    db.x("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+    with db.connect() as conn:
+        _lock_conversation(conn, conversation_id)
+        conn.execute("DELETE FROM citations WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)",
+                     (conversation_id,))
+        conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
+        conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
     return Response(status_code=204)
 
 
-def _citation_payload(message_id: str) -> list[dict]:
-    rows = db.q(
+def _lock_conversation(conn, conversation_id: str) -> None:
+    if not config.CLOUD:
+        # Reserve the SQLite write transaction before checking the conversation.
+        conn.execute("BEGIN IMMEDIATE")
+    query = "SELECT id FROM conversations WHERE id = ?" + (" FOR UPDATE" if config.CLOUD else "")
+    if conn.execute(query, (conversation_id,)).fetchone() is None:
+        raise llm.AppError("conversation_not_found", "会话不存在。")
+
+
+def _citation_payload(conn, message_id: str) -> list[dict]:
+    rows = conn.execute(
         "SELECT c.id AS citation_id, c.chunk_id, c.document_id, c.page, c.heading_path,"
         " c.snippet, c.text_hash, d.filename"
         " FROM citations c LEFT JOIN documents d ON d.id = c.document_id"
         " WHERE c.message_id = ? ORDER BY c.rowid ASC",
         (message_id,),
-    )
+    ).fetchall()
     payload = []
     for r in rows:
         text = None
@@ -1053,28 +1106,28 @@ def _citation_payload(message_id: str) -> list[dict]:
         page = r["page"]
         heading = r["heading_path"]
         if r["text_hash"]:
-            exact = db.q1(
+            exact = conn.execute(
                 "SELECT text, page, heading_path, archived FROM chunk_sources"
                 " WHERE document_id = ? AND text_sha256 = ? ORDER BY archived ASC, page ASC LIMIT 1",
                 (r["document_id"], r["text_hash"]),
-            )
+            ).fetchone()
             if exact is not None:
                 text = exact["text"]
                 page = exact["page"] if exact["page"] is not None else page
                 heading = exact["heading_path"] or heading
                 source_state = "snapshot" if exact["archived"] else "current"
             elif r["filename"]:
-                nearby = db.q1(
+                nearby = conn.execute(
                     "SELECT text, page, heading_path FROM chunks"
                     " WHERE document_id = ? AND heading_path = ? ORDER BY ordinal ASC LIMIT 1",
                     (r["document_id"], heading or ""),
-                )
+                ).fetchone()
                 if nearby is None:
-                    nearby = db.q1(
+                    nearby = conn.execute(
                         "SELECT text, page, heading_path FROM chunks"
                         " WHERE document_id = ? ORDER BY ordinal ASC LIMIT 1",
                         (r["document_id"],),
-                    )
+                    ).fetchone()
                 if nearby is not None:
                     text = nearby["text"]
                     page = nearby["page"] if nearby["page"] is not None else page
@@ -1114,30 +1167,30 @@ def _citation_payload(message_id: str) -> list[dict]:
 @app.get("/api/conversations/{conversation_id}/messages")
 def list_messages(conversation_id: str):
     _conversation(conversation_id)
-    rows = db.q("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, rowid ASC",
-                (conversation_id,))
-    return [
-        {
-            "id": r["id"],
-            "role": r["role"],
-            "content": r["content"],
-            "status": r["status"],
-            "created_at": r["created_at"],
-            "retrieved_pages": json.loads(r["retrieved_pages"]),
-            "citations": _citation_payload(r["id"]),
-        }
-        for r in rows
-    ]
+    with db.connect() as conn:
+        rows = conn.execute("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, rowid ASC",
+                            (conversation_id,)).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "role": r["role"],
+                "content": r["content"],
+                "status": r["status"],
+                "created_at": r["created_at"],
+                "retrieved_pages": json.loads(r["retrieved_pages"]),
+                "citations": _citation_payload(conn, r["id"]),
+            }
+            for r in rows
+        ]
 
 
-def _insert_message(conversation_id: str, role: str, content: str, status: str, *, retrieved_pages=()) -> str:
-    message_id = db.new_id()
-    db.x(
+def _insert_message(conn, conversation_id: str, message: dict):
+    conn.execute(
         "INSERT INTO messages (id, conversation_id, role, content, status, retrieved_pages, created_at)"
         " VALUES (?,?,?,?,?,?,?)",
-        (message_id, conversation_id, role, content, status, json.dumps(retrieved_pages, ensure_ascii=False), db.now()),
+        (message["id"], conversation_id, message["role"], message["content"], message["status"],
+         json.dumps(message.get("retrieved_pages", []), ensure_ascii=False), message["created_at"]),
     )
-    return message_id
 
 
 def _retrieved_pages(items: list[dict]) -> list[dict]:
@@ -1177,31 +1230,24 @@ def chat(payload: dict | None = Body(default=None), stream: bool = False):
         document_ids = tree.scope_document_ids(zone_id, conv["node_id"])
         items = rag.retrieve(zone_id, _retrieval_query(question, history), document_ids=document_ids)
 
-    user_count = db.q1(
-        "SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ? AND role = 'user'",
-        (conversation_id,),
-    )["c"]
-    if user_count == 0:
-        db.x("UPDATE conversations SET title = ? WHERE id = ?", (question[:20], conversation_id))
     pages = _retrieved_pages(items)
-    user_id = _insert_message(conversation_id, "user", question, "answered", retrieved_pages=pages)
+    message = {
+        "id": db.new_id(), "role": "user", "content": question, "status": "pending",
+        "created_at": db.now(), "retrieved_pages": pages,
+    }
     if stream:
-        message = {
-            "id": user_id, "role": "user", "content": question, "status": "answered",
-            "created_at": db.now(), "retrieved_pages": pages,
-        }
         return StreamingResponse(
             _chat_events(message, conversation_id, zone_id, history, items),
             media_type="application/x-ndjson",
         )
-    answer = _answer_chat(conversation_id, zone_id, question, history, items)
+    answer = _answer_chat_turn(message, conversation_id, zone_id, history, items)
     return {**answer, "retrieved_pages": pages}
 
 
 def _chat_events(message: dict, conversation_id: str, zone_id: str, history: list[dict], items: list[dict]):
     yield json.dumps({"type": "retrieved", "message": message}, ensure_ascii=False) + "\n"
     try:
-        result = _answer_chat(conversation_id, zone_id, message["content"], history, items)
+        result = _answer_chat_turn(message, conversation_id, zone_id, history, items)
         event = {"type": "answer", "result": result}
     except llm.AppError as exc:
         event = {"type": "error", "error": {"code": exc.code, "message": exc.message}}
@@ -1211,7 +1257,24 @@ def _chat_events(message: dict, conversation_id: str, zone_id: str, history: lis
     yield json.dumps(event, ensure_ascii=False) + "\n"
 
 
-def _answer_chat(conversation_id: str, zone_id: str, question: str, history: list[dict], items: list[dict]) -> dict:
+def _answer_chat_turn(message: dict, conversation_id: str, zone_id: str, history: list[dict], items: list[dict]) -> dict:
+    try:
+        return _answer_chat(conversation_id, zone_id, message["content"], history, items, user_message=message)
+    except Exception:
+        try:
+            with db.connect() as conn:
+                _lock_conversation(conn, conversation_id)
+                _insert_message(conn, conversation_id, {**message, "status": "error", "created_at": db.now()})
+        except llm.AppError as exc:
+            if exc.code != "conversation_not_found":
+                logging.getLogger(__name__).exception("Could not record failed chat turn")
+        except Exception:
+            logging.getLogger(__name__).exception("Could not record failed chat turn")
+        raise
+
+
+def _answer_chat(conversation_id: str, zone_id: str, question: str, history: list[dict], items: list[dict],
+                 *, user_message: dict | None = None) -> dict:
     evidence_pack, mapping = rag.build_evidence(zone_id, conversation_id, items)
     if mapping:
         instructions = (
@@ -1266,23 +1329,34 @@ def _answer_chat(conversation_id: str, zone_id: str, question: str, history: lis
     elif status == "answered" and not valid_ids:
         status = "insufficient_evidence"
         answer = NO_CITE
-    message_id = _insert_message(conversation_id, "assistant", answer, status)
-    for cid in valid_ids:
-        item = mapping[cid]
-        text_hash = item.get("text_sha256") or hashlib.sha256(
-            (item.get("text") or "").encode("utf-8")
-        ).hexdigest()
-        db.x(
-            "INSERT INTO citations (id, message_id, chunk_id, document_id, page, heading_path, snippet, text_hash)"
-            " VALUES (?,?,?,?,?,?,?,?)",
-            (db.new_id(), message_id, item["chunk_id"], item["document_id"],
-             item.get("page"), item.get("heading_path"), rag.snippet(item["text"]), text_hash),
-        )
+    message_id = db.new_id()
+    with db.connect() as conn:
+        _lock_conversation(conn, conversation_id)
+        committed_at = db.now()
+        if user_message is not None:
+            conn.execute(
+                "UPDATE conversations SET title = ? WHERE id = ? AND NOT EXISTS"
+                " (SELECT 1 FROM messages WHERE conversation_id = ? AND role = 'user' AND status = 'answered')",
+                (question[:20], conversation_id, conversation_id),
+            )
+            _insert_message(conn, conversation_id, {**user_message, "status": "answered", "created_at": committed_at})
+        _insert_message(conn, conversation_id, {"id": message_id, "role": "assistant", "content": answer,
+                                                "status": status, "created_at": committed_at})
+        for cid in valid_ids:
+            item = mapping[cid]
+            text_hash = item.get("text_sha256") or hashlib.sha256(item["text"].encode("utf-8")).hexdigest()
+            conn.execute(
+                "INSERT INTO citations (id, message_id, chunk_id, document_id, page, heading_path, snippet, text_hash)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (db.new_id(), message_id, item["chunk_id"], item["document_id"],
+                 item.get("page"), item.get("heading_path"), rag.snippet(item["text"]), text_hash),
+            )
+        citations = _citation_payload(conn, message_id)
     return {
         "message_id": message_id,
         "status": status,
         "answer": answer,
-        "citations": _citation_payload(message_id),
+        "citations": citations,
         "usage": {
             "prompt_tokens": usage.get("prompt_tokens"),
             "completion_tokens": usage.get("completion_tokens"),
@@ -1554,22 +1628,28 @@ def usage(limit: int = 50):
 def clear_data(payload: dict | None = Body(default=None)):
     if _body(payload).get("confirm") != "CLEAR":
         raise llm.AppError("invalid_request", "请输入 CLEAR 确认清空。")
-    if config.CLOUD:
-        for row in db.q("SELECT id, ext FROM documents"):
-            cloud_files.remove(f"uploads/{row['id']}{row['ext']}")
-        for row in db.q("SELECT original_path, corrected_docx FROM paper_jobs"):
-            cloud_files.remove(f"uploads/{Path(row['original_path']).name}")
-            if row["corrected_docx"]:
-                cloud_files.remove(f"exports/{Path(row['corrected_docx']).name}")
-        for row in db.q("SELECT id FROM quizzes"):
-            cloud_files.remove(f"exports/{row['id']}_student.docx")
     with db.connect() as conn:
-        if not config.CLOUD:
-            conn.execute("DELETE FROM chunks_fts")
+        owner_predicate = " WHERE owner_id = current_setting('zhixu.owner_id')::uuid" if config.CLOUD else ""
+        if config.CLOUD:
+            documents = conn.execute("SELECT id, ext FROM documents ORDER BY id FOR UPDATE").fetchall()
+            if public_demo.active.get():
+                conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(current_setting('zhixu.owner_id'), 0))")
+                conn.execute("DELETE FROM demo_files" + owner_predicate)
+            else:
+                # Storage deletions can be retried if a call fails. Keep database rows until all calls succeed.
+                for row in documents:
+                    cloud_files.remove(f"uploads/{row['id']}{row['ext']}")
+                for row in conn.execute("SELECT original_path, corrected_docx FROM paper_jobs").fetchall():
+                    cloud_files.remove(f"uploads/{Path(row['original_path']).name}")
+                    if row["corrected_docx"]:
+                        cloud_files.remove(f"exports/{Path(row['corrected_docx']).name}")
+                for row in conn.execute("SELECT id FROM quizzes").fetchall():
+                    cloud_files.remove(f"exports/{row['id']}_student.docx")
+            conn.execute("SELECT id FROM conversations ORDER BY id FOR UPDATE").fetchall()
         for table in ("citations", "messages", "conversations", "mindmap_nodes", "mindmaps",
-                  "quiz_questions", "quizzes", "scholar_notes", "chunks", "chunk_source_snapshots",
+                      "quiz_questions", "quizzes", "scholar_notes", "chunks_fts", "chunks", "chunk_source_snapshots",
                       "documents", "knowledge_nodes", "zones", "paper_jobs", "usage_logs"):
-            conn.execute(f"DELETE FROM {table}")
+            conn.execute(f"DELETE FROM {table}" + owner_predicate)
     for directory in (config.upload_dir(), config.export_dir(), config.tmp_dir()):
         if directory.exists():
             for item in directory.iterdir():

@@ -716,14 +716,14 @@ def _write_chunks(conn: sqlite3.Connection, document: dict, chunks: list[dict]) 
     conn.executemany("INSERT INTO chunks_fts (chunk_id, text_bigram) VALUES (?,?)", fts_rows)
 
 
-def _mark_failed(document_id: str, error: str) -> dict:
+def _mark_failed(document_id: str, error: str, *, conn=None) -> dict:
+    if conn is None:
+        with db.connect() as conn:
+            return _mark_failed(document_id, error, conn=conn)
     message = (error or "解析失败。").strip()[:_MAX_ERROR_CHARS]
     quality_note = ("解析失败：" + message)[:500]
-    try:
-        delete_document_data(document_id)
-    except Exception:  # pragma: no cover - 清理失败不掩盖原始解析错误
-        pass
-    db.x(
+    _delete_chunks(conn, document_id)
+    conn.execute(
         "UPDATE documents SET status = 'failed', error = ?, warning = NULL,"
         " page_count = NULL, chunk_count = 0, page_index_version = 0, quality = 0.0, quality_note = ? WHERE id = ?",
         (message, quality_note, document_id),
@@ -743,7 +743,10 @@ def _mark_failed(document_id: str, error: str) -> dict:
 # 对外接口：解析 / 重建 / 删除
 # ---------------------------------------------------------------------------
 
-def _index_parsed_document(document: dict, parsed: dict, *, preserve_sources: bool = False) -> dict:
+def _index_parsed_document(document: dict, parsed: dict, *, preserve_sources: bool = False, conn=None) -> dict:
+    if conn is None:
+        with db.connect() as conn:
+            return _index_parsed_document(document, parsed, preserve_sources=preserve_sources, conn=conn)
     chunks = _build_chunks(parsed.get("sections") or [])
     if not chunks:
         raise ValueError("未解析出任何可用文本内容。")
@@ -752,21 +755,20 @@ def _index_parsed_document(document: dict, parsed: dict, *, preserve_sources: bo
     quality_score, quality_note = quality.score_chunks(chunks)
     status = "ready_with_warning" if warning else "ready"
     page_version = PAGE_INDEX_VERSION if document["ext"] in PAGE_PREVIEW_EXTS else 0
-    with db.connect() as conn:
-        if preserve_sources:
-            conn.execute(
-                "INSERT INTO chunk_source_snapshots (id, document_id, heading_path, page, text, text_sha256)"
-                " SELECT id, document_id, heading_path, page, text, text_sha256 FROM chunks WHERE document_id = ?"
-                " ON CONFLICT (id) DO NOTHING",
-                (document["id"],),
-            )
-        _delete_chunks(conn, document["id"])
-        _write_chunks(conn, document, chunks)
+    if preserve_sources:
         conn.execute(
-            "UPDATE documents SET status = ?, error = NULL, warning = ?, page_count = ?, chunk_count = ?,"
-            " page_index_version = ?, quality = ?, quality_note = ? WHERE id = ?",
-            (status, warning, page_count, len(chunks), page_version, quality_score, quality_note, document["id"]),
+            "INSERT INTO chunk_source_snapshots (id, document_id, heading_path, page, text, text_sha256)"
+            " SELECT id, document_id, heading_path, page, text, text_sha256 FROM chunks WHERE document_id = ?"
+            " ON CONFLICT (id) DO NOTHING",
+            (document["id"],),
         )
+    _delete_chunks(conn, document["id"])
+    _write_chunks(conn, document, chunks)
+    conn.execute(
+        "UPDATE documents SET status = ?, error = NULL, warning = ?, page_count = ?, chunk_count = ?,"
+        " page_index_version = ?, quality = ?, quality_note = ? WHERE id = ?",
+        (status, warning, page_count, len(chunks), page_version, quality_score, quality_note, document["id"]),
+    )
     return {
         "status": status, "warning": warning, "page_count": page_count, "chunk_count": len(chunks),
         "error": None, "quality": quality_score, "quality_note": quality_note,
@@ -825,10 +827,24 @@ def reindex(document_id: str) -> dict:
     return parse_and_index(document_id)
 
 
-def delete_document_data(document_id: str) -> None:
+def index_cloud_upload(conn, document: dict, path: Path) -> dict:
+    """在调用方持有的资料行锁内写入索引，数据库失败时让整个事务回滚。"""
+    try:
+        parsed = _parse_document(path, document["ext"])
+    except Exception as exc:
+        return _mark_failed(document["id"], _error_summary(exc), conn=conn)
+    try:
+        return _index_parsed_document(document, parsed, conn=conn)
+    except ValueError as exc:
+        return _mark_failed(document["id"], _error_summary(exc), conn=conn)
+
+
+def delete_document_data(document_id: str, *, conn=None) -> None:
     """删除 chunks + chunks_fts 行（上传文件由 app.py 删除）。"""
-    with db.connect() as conn:
-        _delete_chunks(conn, document_id)
+    if conn is None:
+        with db.connect() as conn:
+            return delete_document_data(document_id, conn=conn)
+    _delete_chunks(conn, document_id)
 
 
 # ---------------------------------------------------------------------------

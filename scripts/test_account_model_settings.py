@@ -40,15 +40,23 @@ class AccountModelSettings(unittest.TestCase):
         }, clear=True))
         path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "settings.db"
 
+        class AccountSettingsConnection(sqlite3.Connection):
+            def execute(self, sql, parameters=()):
+                # Business tables in this settings-only fake are empty. Native PostgreSQL tests exercise owner scope.
+                sql = sql.removesuffix(" FOR UPDATE").removesuffix(
+                    " WHERE owner_id = current_setting('zhixu.owner_id')::uuid"
+                )
+                return super().execute(sql, parameters)
+
         @contextmanager
         def connect():
-            with closing(sqlite3.connect(path)) as conn, conn:
+            with closing(sqlite3.connect(path, factory=AccountSettingsConnection)) as conn, conn:
                 conn.row_factory = sqlite3.Row
                 yield conn
 
         self.enterContext(patch.object(db, "connect", connect))
         with connect() as conn:
-            conn.executescript(db.SCHEMA)
+            db._init_schema(conn)
             conn.executescript("DROP TABLE settings; CREATE TABLE settings "
                                "(owner_id TEXT, key TEXT, value TEXT, PRIMARY KEY (owner_id,key));")
         self.client = self.enterContext(TestClient(app.app, base_url="https://testserver"))
