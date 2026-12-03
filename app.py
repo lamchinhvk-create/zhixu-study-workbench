@@ -926,23 +926,49 @@ def download_source_document(conversation_id: str, document_id: str):
 # The caller checks conversation and document access before consulting either cache.
 # The owner and immutable content digest keep cached bytes scoped to the original upload.
 @lru_cache(maxsize=3)
-def _cloud_pdf_bytes(owner: str, document_id: str, digest: str) -> bytes:
-    return cloud_files.read(f"uploads/{document_id}.pdf")
+def _cloud_preview_source(owner: str, document_id: str, digest: str, ext: str) -> bytes:
+    return cloud_files.read(f"uploads/{document_id}{ext}")
 
 
 @lru_cache(maxsize=12)
 def _cloud_pdf_preview(owner: str, document_id: str, digest: str, page_number: int) -> bytes:
-    return rag.pdf_page_preview(_cloud_pdf_bytes(owner, document_id, digest), page_number)
+    source = _cloud_preview_source(owner, document_id, digest, ".pdf")
+    return rag.pdf_page_preview(source, page_number)
+
+
+def _cloud_pptx_image(source: bytes, page_number: int) -> bytes:
+    image = officedoc.pptx_slide_preview(source, page_number)
+    if len(image) > 4 * 1024 * 1024:
+        raise llm.AppError("page_preview_unavailable", "幻灯片预览较大，请查看本页文字或下载原文件。")
+    return image
+
+
+@lru_cache(maxsize=8)
+def _cloud_pptx_preview(owner: str, document_id: str, digest: str, page_number: int) -> bytes:
+    source = _cloud_preview_source(owner, document_id, digest, ".pptx")
+    return _cloud_pptx_image(source, page_number)
 
 
 @app.get("/api/conversations/{conversation_id}/documents/{document_id}/pages/{page_number}/preview")
 def preview_source_page(conversation_id: str, document_id: str, page_number: int):
     document, path = _scoped_preview_page(conversation_id, document_id, page_number)
+    owner = cloud_db.current_account() if config.CLOUD and not public_demo.active.get() else None
     if document["ext"] == ".pptx":
-        image = officedoc.pptx_slide_preview(path, page_number)
+        try:
+            if owner and document["sha256"]:
+                image = _cloud_pptx_preview(owner, document_id, document["sha256"], page_number)
+            elif config.CLOUD:
+                image = _cloud_pptx_image(cloud_files.read(f"uploads/{path.name}"), page_number)
+            else:
+                image = officedoc.pptx_slide_preview(path, page_number)
+        except FileNotFoundError as exc:
+            raise llm.AppError("document_not_found", "云端原件不存在。") from exc
+        if image.lstrip().startswith(b"<svg"):
+            return Response(image, media_type="image/svg+xml", headers={
+                "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox",
+            })
     else:
         try:
-            owner = cloud_db.current_account() if config.CLOUD and not public_demo.active.get() else None
             if owner and document["sha256"]:
                 image = _cloud_pdf_preview(owner, document_id, document["sha256"], page_number)
             else:

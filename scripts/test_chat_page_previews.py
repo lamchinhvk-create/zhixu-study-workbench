@@ -42,7 +42,7 @@ class ChatPagePreviews(unittest.TestCase):
 
 
     def test_cloud_pdf_previews_reuse_source_bytes_only_within_account_and_content(self):
-        original = self.app._cloud_pdf_bytes
+        original = self.app._cloud_preview_source
         preview = self.app._cloud_pdf_preview
         self.addCleanup(original.cache_clear)
         self.addCleanup(preview.cache_clear)
@@ -60,6 +60,29 @@ class ChatPagePreviews(unittest.TestCase):
             preview("test-account-b", "pdf", "digest-a", 1)
             preview("test-account-a", "pdf", "digest-b", 1)
             self.assertEqual(read.call_count, 3)
+
+    def test_cloud_pptx_preview_renders_private_source_as_svg(self):
+        deck = Presentation()
+        for text in ("first visual slide", "second visual slide"):
+            slide = deck.slides.add_slide(deck.slide_layouts[5])
+            slide.shapes.title.text = text
+        source = io.BytesIO()
+        deck.save(source)
+        app = self.app
+        self.addCleanup(app._cloud_preview_source.cache_clear)
+        self.addCleanup(app._cloud_pptx_preview.cache_clear)
+        document = {"ext": ".pptx", "sha256": "visual-preview-test"}
+        with patch.object(app, "_scoped_preview_page", return_value=(document, Path("visual-proof.pptx"))), \
+                patch.object(app.config, "CLOUD", True), \
+                patch.object(app.cloud_db, "current_account", return_value="visual-test-account"), \
+                patch.object(app.cloud_files, "read", return_value=source.getvalue()) as read:
+            first = app.preview_source_page("conversation", "visual-proof", 1)
+            second = app.preview_source_page("conversation", "visual-proof", 2)
+            self.assertEqual(first.media_type, "image/svg+xml")
+            self.assertIn(b"first visual slide", first.body)
+            self.assertIn(b"second visual slide", second.body)
+            self.assertIn("sandbox", first.headers["content-security-policy"])
+            read.assert_called_once_with("uploads/visual-proof.pptx")
 
     def test_mindmap_can_open_without_fetching_source_excerpts(self):
         data = {"nodes": [{"source_chunk_ids": ["source"]}]}

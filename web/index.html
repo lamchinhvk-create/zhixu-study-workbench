@@ -3772,21 +3772,18 @@ function studyPageAsset(study, doc, base, page, prefetch) {
     return cached;
   }
   var pending = (async function () {
-    var textOnly = doc.ext === '.pptx' && state.health && state.health.cloud;
-    if (!textOnly) {
-      var image = new Image();
-      if (prefetch) image.fetchPriority = 'low';
-      var loaded = await new Promise(function (resolve) {
-        image.onload = function () { resolve(true); };
-        image.onerror = function () { resolve(false); };
-        image.src = API_BASE + path + '/preview';
-      });
-      if (loaded) return { image: image };
-    }
+    var image = new Image();
+    if (prefetch) image.fetchPriority = 'low';
+    var loaded = await new Promise(function (resolve) {
+      image.onload = function () { resolve(true); };
+      image.onerror = function () { resolve(false); };
+      image.src = API_BASE + path + '/preview';
+    });
+    if (loaded) return { image: image };
     try {
       var result = await apiGet(path + '/text');
       var text = String(result.text || '').trim();
-      if (text) return { text: text, textOnly: textOnly };
+      if (text) return { text: text };
     } catch (err) { /* 原文件下载仍可用 */ }
     return null;
   })().then(function (asset) {
@@ -3824,7 +3821,7 @@ function renderStudyPage() {
     + '<div class="study-actions"><button type="button" class="btn btn-outline btn-sm" id="studyAskBtn" aria-pressed="' + study.ask + '">针对本页提问</button>'
     + '<a class="btn btn-ghost btn-sm" href="' + esc(API_BASE + base + '/original') + '">下载原文件</a></div></div>'
     + '<div class="study-preview" id="studyPreview" tabindex="0" role="region" aria-label="' + esc(label) + '">'
-    + loadingHtml(doc.ext === '.pptx' && state.health?.cloud ? '正在加载幻灯片文字…' : '正在加载原页…') + '</div>';
+    + loadingHtml(doc.ext === '.pptx' ? '正在加载幻灯片…' : '正在加载原页…') + '</div>';
   var preview = $('#studyPreview');
   var currentPage = study.page;
   studyPageAsset(study, doc, base, currentPage, false).then(function (asset) {
@@ -3839,9 +3836,8 @@ function renderStudyPage() {
       full.appendChild(asset.image);
       preview.replaceChildren(full);
     } else if (asset && asset.text) {
-      preview.innerHTML = '<p class="small muted">'
-        + (asset.textOnly ? '提取的幻灯片文字' : '该页图像暂不可用，以下为提取文字。')
-        + '</p><pre class="dc-source">' + esc(asset.text) + '</pre>';
+      preview.innerHTML = '<p class="small muted">该页图像暂不可用，以下为提取文字。</p>'
+        + '<pre class="dc-source">' + esc(asset.text) + '</pre>';
     } else {
       preview.innerHTML = '<p class="drawer-empty">暂时无法预览此页，可下载原文件查看。</p>';
     }

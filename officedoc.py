@@ -71,14 +71,29 @@ def _render_pptx_slide(source: Path, slide_number: int, modified_ns: int) -> byt
         return target.read_bytes()
 
 
-def pptx_slide_preview(source: Path, slide_number: int) -> bytes:
-    if os.name == "nt":
+@lru_cache(maxsize=24)
+def _render_pptx_slide_svg(source: Path, slide_number: int, modified_ns: int) -> bytes:
+    import pptx_svg
+    return pptx_svg.render_slide_svg(source, slide_number)
+
+
+def pptx_slide_preview(source: Path | bytes, slide_number: int) -> bytes:
+    if isinstance(source, Path) and os.name == "nt":
         try:
             with _SLIDE_LOCK:
                 return _render_pptx_slide(source, slide_number, source.stat().st_mtime_ns)
         except (OSError, subprocess.TimeoutExpired):
             pass
-    raise AppError("page_preview_unavailable", "无法预览幻灯片。请用 PowerPoint 打开原文件查看。")
+
+    import pptx_svg
+    try:
+        if isinstance(source, Path):
+            return _render_pptx_slide_svg(source, slide_number, source.stat().st_mtime_ns)
+        return pptx_svg.render_slide_svg(source, slide_number)
+    except IndexError as exc:
+        raise AppError("page_not_found", "原文件中没有这页。") from exc
+    except Exception as exc:
+        raise AppError("page_preview_unavailable", "无法预览幻灯片。请打开原文件查看。") from exc
 
 # 子进程脚本：只做一次 COM 转换，便于父进程按超时终止（避免 Word 挂起拖死调用线程）。
 _CHILD_SCRIPT = r"""
